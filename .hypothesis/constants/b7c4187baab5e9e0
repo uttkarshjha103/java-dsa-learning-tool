@@ -1,0 +1,4 @@
+# file: C:\Users\UttkarshJha\git init\snake-game\src\models\direction.py
+# hypothesis_version: 6.151.9
+
+['DOWN', 'Direction', 'LEFT', 'RIGHT', 'UP']

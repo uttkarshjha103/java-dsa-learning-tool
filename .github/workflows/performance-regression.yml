@@ -1,0 +1,275 @@
+name: Performance Regression Detection
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  schedule:
+    - cron: '0 4 * * *'  # Daily at 4 AM UTC
+
+env:
+  PYTHON_VERSION: '3.11'
+
+jobs:
+  performance-baseline:
+    name: Performance Regression Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ping: 1})'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    
+    steps:
+      - name: Checkout current code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+      
+      - name: Install dependencies
+        working-directory: ./phishing-detection-system
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest-benchmark memory-profiler
+      
+      - name: Run current performance benchmarks
+        working-directory: ./phishing-detection-system
+        env:
+          MONGODB_URL: mongodb://localhost:27017
+          REDIS_URL: redis://localhost:6379
+          GEMINI_API_KEY: test_key_for_ci
+        run: |
+          pytest tests/test_load_performance_benchmark.py \
+            -v \
+            --benchmark-only \
+            --benchmark-json=current-benchmark.json \
+            --benchmark-save=current
+      
+      - name: Checkout baseline (main branch)
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: baseline
+      
+      - name: Run baseline benchmarks
+        if: github.event_name == 'pull_request'
+        working-directory: ./baseline/phishing-detection-system
+        env:
+          MONGODB_URL: mongodb://localhost:27017
+          REDIS_URL: redis://localhost:6379
+          GEMINI_API_KEY: test_key_for_ci
+        run: |
+          pip install -r requirements.txt
+          pytest tests/test_load_performance_benchmark.py \
+            -v \
+            --benchmark-only \
+            --benchmark-json=baseline-benchmark.json \
+            --benchmark-save=baseline || true
+      
+      - name: Compare performance
+        if: github.event_name == 'pull_request'
+        working-directory: ./phishing-detection-system
+        run: |
+          python << 'EOF'
+          import json
+          import os
+          import sys
+          
+          # Load current benchmarks
+          with open('current-benchmark.json', 'r') as f:
+              current = json.load(f)
+          
+          # Load baseline benchmarks
+          baseline_path = '../baseline/phishing-detection-system/baseline-benchmark.json'
+          if os.path.exists(baseline_path):
+              with open(baseline_path, 'r') as f:
+                  baseline = json.load(f)
+          else:
+              print("No baseline found, skipping comparison")
+              sys.exit(0)
+          
+          # Create benchmark lookup
+          baseline_lookup = {
+              b['name']: b['stats'] 
+              for b in baseline.get('benchmarks', [])
+          }
+          
+          # Compare benchmarks
+          regressions = []
+          improvements = []
+          
+          for bench in current.get('benchmarks', []):
+              name = bench['name']
+              current_mean = bench['stats']['mean']
+              
+              if name in baseline_lookup:
+                  baseline_mean = baseline_lookup[name]['mean']
+                  change_percent = ((current_mean - baseline_mean) / baseline_mean) * 100
+                  
+                  if change_percent > 10:  # 10% slower is a regression
+                      regressions.append({
+                          'test': name,
+                          'baseline_ms': baseline_mean * 1000,
+                          'current_ms': current_mean * 1000,
+                          'change_percent': change_percent
+                      })
+                  elif change_percent < -10:  # 10% faster is an improvement
+                      improvements.append({
+                          'test': name,
+                          'baseline_ms': baseline_mean * 1000,
+                          'current_ms': current_mean * 1000,
+                          'change_percent': change_percent
+                      })
+          
+          # Generate report
+          report = {
+              'has_regressions': len(regressions) > 0,
+              'regressions': regressions,
+              'improvements': improvements
+          }
+          
+          with open('performance-comparison.json', 'w') as f:
+              json.dump(report, f, indent=2)
+          
+          # Print summary
+          print("\n=== Performance Comparison ===")
+          print(f"Regressions: {len(regressions)}")
+          print(f"Improvements: {len(improvements)}")
+          
+          if regressions:
+              print("\n⚠️ Performance Regressions Detected:")
+              for r in regressions:
+                  print(f"  - {r['test']}")
+                  print(f"    Baseline: {r['baseline_ms']:.2f}ms")
+                  print(f"    Current: {r['current_ms']:.2f}ms")
+                  print(f"    Change: +{r['change_percent']:.1f}%")
+          
+          if improvements:
+              print("\n✅ Performance Improvements:")
+              for i in improvements:
+                  print(f"  - {i['test']}")
+                  print(f"    Baseline: {i['baseline_ms']:.2f}ms")
+                  print(f"    Current: {i['current_ms']:.2f}ms")
+                  print(f"    Change: {i['change_percent']:.1f}%")
+          
+          # Fail if regressions detected
+          if len(regressions) > 0:
+              print("\n❌ Performance regression detected!")
+              sys.exit(1)
+          EOF
+      
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-benchmarks
+          path: |
+            phishing-detection-system/current-benchmark.json
+            phishing-detection-system/performance-comparison.json
+            baseline/phishing-detection-system/baseline-benchmark.json
+      
+      - name: Store benchmark in GitHub Pages
+        uses: benchmark-action/github-action-benchmark@v1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          tool: 'pytest'
+          output-file-path: phishing-detection-system/current-benchmark.json
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          auto-push: true
+          alert-threshold: '150%'
+          comment-on-alert: true
+          fail-on-alert: false
+      
+      - name: Comment on PR with results
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const reportPath = 'phishing-detection-system/performance-comparison.json';
+            
+            if (!fs.existsSync(reportPath)) {
+              console.log('No comparison report found');
+              return;
+            }
+            
+            const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+            
+            let comment = '## 📊 Performance Comparison\n\n';
+            
+            if (report.regressions.length > 0) {
+              comment += '### ⚠️ Performance Regressions Detected\n\n';
+              comment += '| Test | Baseline | Current | Change |\n';
+              comment += '|------|----------|---------|--------|\n';
+              
+              report.regressions.forEach(r => {
+                comment += `| \`${r.test}\` | ${r.baseline_ms.toFixed(2)}ms | ${r.current_ms.toFixed(2)}ms | +${r.change_percent.toFixed(1)}% |\n`;
+              });
+              
+              comment += '\n**Action Required**: Please investigate and optimize the affected code.\n\n';
+            }
+            
+            if (report.improvements.length > 0) {
+              comment += '### ✅ Performance Improvements\n\n';
+              comment += '| Test | Baseline | Current | Change |\n';
+              comment += '|------|----------|---------|--------|\n';
+              
+              report.improvements.forEach(i => {
+                comment += `| \`${i.test}\` | ${i.baseline_ms.toFixed(2)}ms | ${i.current_ms.toFixed(2)}ms | ${i.change_percent.toFixed(1)}% |\n`;
+              });
+              
+              comment += '\n';
+            }
+            
+            if (report.regressions.length === 0 && report.improvements.length === 0) {
+              comment += '✅ No significant performance changes detected.\n';
+            }
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+      
+      - name: Memory profiling
+        working-directory: ./phishing-detection-system
+        env:
+          MONGODB_URL: mongodb://localhost:27017
+          REDIS_URL: redis://localhost:6379
+          GEMINI_API_KEY: test_key_for_ci
+        run: |
+          python -m memory_profiler tests/test_load_performance_benchmark.py > memory-profile.txt || true
+      
+      - name: Upload memory profile
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: memory-profile
+          path: phishing-detection-system/memory-profile.txt

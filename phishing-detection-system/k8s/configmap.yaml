@@ -1,0 +1,82 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: phishing-api-config
+  namespace: phishing-detection
+data:
+  ENVIRONMENT: "production"
+  DEBUG: "false"
+  LOG_LEVEL: "WARNING"
+  MONGODB_DB_NAME: "phishing_detection"
+  WORKERS: "8"
+  RATE_LIMIT_REQUESTS: "100"
+  RATE_LIMIT_PERIOD: "60"
+  # MongoDB connection (using service name)
+  MONGODB_HOST: "mongodb-service"
+  MONGODB_PORT: "27017"
+  # Redis connection (using service name)
+  REDIS_HOST: "redis-service"
+  REDIS_PORT: "6379"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mongodb-init-script
+  namespace: phishing-detection
+data:
+  mongo-init.js: |
+    db = db.getSiblingDB('phishing_detection');
+    
+    // Create collections
+    db.createCollection('url_analyses');
+    db.createCollection('email_analyses');
+    db.createCollection('sms_analyses');
+    db.createCollection('domain_reputation');
+    db.createCollection('threat_intelligence');
+    db.createCollection('user_feedback');
+    db.createCollection('phishing_campaigns');
+    
+    // Create indexes for performance
+    db.url_analyses.createIndex({ "url": 1 });
+    db.url_analyses.createIndex({ "domain": 1 });
+    db.url_analyses.createIndex({ "timestamp": -1 });
+    db.url_analyses.createIndex({ "verdict": 1 });
+    
+    db.email_analyses.createIndex({ "sender": 1 });
+    db.email_analyses.createIndex({ "timestamp": -1 });
+    db.email_analyses.createIndex({ "verdict": 1 });
+    
+    db.domain_reputation.createIndex({ "domain": 1 }, { unique: true });
+    db.domain_reputation.createIndex({ "reputation_score": 1 });
+    db.domain_reputation.createIndex({ "last_updated": -1 });
+    
+    db.threat_intelligence.createIndex({ "indicator": 1 });
+    db.threat_intelligence.createIndex({ "indicator_type": 1 });
+    db.threat_intelligence.createIndex({ "source": 1 });
+    db.threat_intelligence.createIndex({ "timestamp": -1 });
+    
+    db.user_feedback.createIndex({ "scan_id": 1 });
+    db.user_feedback.createIndex({ "timestamp": -1 });
+    
+    print('Database initialization completed');
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: redis-config
+  namespace: phishing-detection
+data:
+  redis.conf: |
+    # Redis production configuration
+    maxmemory 1gb
+    maxmemory-policy allkeys-lru
+    save 900 1
+    save 300 10
+    save 60 10000
+    appendonly yes
+    appendfsync everysec
+    tcp-backlog 511
+    timeout 300
+    tcp-keepalive 300
+    loglevel notice
+    databases 16

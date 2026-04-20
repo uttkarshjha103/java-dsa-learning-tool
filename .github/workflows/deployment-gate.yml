@@ -1,0 +1,516 @@
+name: Deployment Gate & Quality Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main, production]
+  push:
+    branches: [main, production]
+
+env:
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '18'
+  # Quality thresholds
+  MIN_COVERAGE: 90
+  MAX_RESPONSE_TIME_MS: 100
+  MAX_ERROR_RATE: 0.01
+
+jobs:
+  # Gate 1: Code Quality Metrics
+  quality-gate:
+    name: Quality Gate - Code Metrics
+    runs-on: ubuntu-latest
+    outputs:
+      quality_passed: ${{ steps.check.outputs.passed }}
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+      
+      - name: Install dependencies
+        working-directory: ./phishing-detection-system
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install radon complexity-report
+      
+      - name: Calculate code complexity
+        working-directory: ./phishing-detection-system
+        run: |
+          radon cc app/ -a -j > complexity-report.json
+          radon mi app/ -j > maintainability-report.json
+      
+      - name: Check quality metrics
+        id: check
+        working-directory: ./phishing-detection-system
+        run: |
+          python << 'EOF'
+          import json
+          import sys
+          
+          # Check complexity
+          with open('complexity-report.json', 'r') as f:
+              complexity = json.load(f)
+          
+          high_complexity = []
+          for file, metrics in complexity.items():
+              for metric in metrics:
+                  if metric.get('complexity', 0) > 10:
+                      high_complexity.append(f"{file}::{metric.get('name', 'unknown')}")
+          
+          # Check maintainability
+          with open('maintainability-report.json', 'r') as f:
+              maintainability = json.load(f)
+          
+          low_maintainability = []
+          for file, score in maintainability.items():
+              if score < 65:
+                  low_maintainability.append(f"{file} (score: {score})")
+          
+          # Generate report
+          passed = len(high_complexity) == 0 and len(low_maintainability) == 0
+          
+          print(f"Quality Gate: {'PASSED' if passed else 'FAILED'}")
+          print(f"High complexity functions: {len(high_complexity)}")
+          print(f"Low maintainability files: {len(low_maintainability)}")
+          
+          with open('quality-gate-report.json', 'w') as f:
+              json.dump({
+                  'passed': passed,
+                  'high_complexity': high_complexity,
+                  'low_maintainability': low_maintainability
+              }, f, indent=2)
+          
+          # Set output
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write(f"passed={'true' if passed else 'false'}\n")
+          
+          if not passed:
+              sys.exit(1)
+          EOF
+      
+      - name: Upload quality reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-gate-reports
+          path: |
+            phishing-detection-system/complexity-report.json
+            phishing-detection-system/maintainability-report.json
+            phishing-detection-system/quality-gate-report.json
+
+  # Gate 2: Test Coverage Gate
+  coverage-gate:
+    name: Quality Gate - Test Coverage
+    runs-on: ubuntu-latest
+    outputs:
+      coverage_passed: ${{ steps.check.outputs.passed }}
+      coverage_percent: ${{ steps.check.outputs.coverage }}
+    
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ping: 1})'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+      
+      - name: Install dependencies
+        working-directory: ./phishing-detection-system
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      - name: Run tests with coverage
+        working-directory: ./phishing-detection-system
+        env:
+          MONGODB_URL: mongodb://localhost:27017
+          REDIS_URL: redis://localhost:6379
+          GEMINI_API_KEY: test_key_for_ci
+        run: |
+          pytest tests/ \
+            -v \
+            --cov=app \
+            --cov-report=xml \
+            --cov-report=json \
+            --cov-report=term-missing \
+            -m "not integration and not e2e" \
+            --ignore=tests/test_load_performance_benchmark.py
+      
+      - name: Check coverage threshold
+        id: check
+        working-directory: ./phishing-detection-system
+        run: |
+          python << 'EOF'
+          import json
+          import os
+          import sys
+          
+          with open('coverage.json', 'r') as f:
+              coverage_data = json.load(f)
+          
+          total_coverage = coverage_data['totals']['percent_covered']
+          min_coverage = float(os.environ.get('MIN_COVERAGE', '90'))
+          
+          passed = total_coverage >= min_coverage
+          
+          print(f"Coverage: {total_coverage:.2f}%")
+          print(f"Minimum required: {min_coverage}%")
+          print(f"Coverage Gate: {'PASSED' if passed else 'FAILED'}")
+          
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write(f"passed={'true' if passed else 'false'}\n")
+              f.write(f"coverage={total_coverage:.2f}\n")
+          
+          if not passed:
+              print(f"ERROR: Coverage {total_coverage:.2f}% is below minimum {min_coverage}%")
+              sys.exit(1)
+          EOF
+      
+      - name: Upload coverage reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-gate-reports
+          path: |
+            phishing-detection-system/coverage.xml
+            phishing-detection-system/coverage.json
+
+  # Gate 3: Performance Gate
+  performance-gate:
+    name: Quality Gate - Performance
+    runs-on: ubuntu-latest
+    outputs:
+      performance_passed: ${{ steps.check.outputs.passed }}
+    
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ping: 1})'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+      
+      - name: Install dependencies
+        working-directory: ./phishing-detection-system
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest-benchmark locust
+      
+      - name: Run performance benchmarks
+        working-directory: ./phishing-detection-system
+        env:
+          MONGODB_URL: mongodb://localhost:27017
+          REDIS_URL: redis://localhost:6379
+          GEMINI_API_KEY: test_key_for_ci
+        run: |
+          pytest tests/test_load_performance_benchmark.py \
+            -v \
+            --benchmark-only \
+            --benchmark-json=benchmark-results.json
+      
+      - name: Check performance thresholds
+        id: check
+        working-directory: ./phishing-detection-system
+        run: |
+          python << 'EOF'
+          import json
+          import os
+          import sys
+          
+          with open('benchmark-results.json', 'r') as f:
+              benchmark_data = json.load(f)
+          
+          max_response_time = float(os.environ.get('MAX_RESPONSE_TIME_MS', '100'))
+          
+          violations = []
+          for benchmark in benchmark_data.get('benchmarks', []):
+              mean_time_ms = benchmark['stats']['mean'] * 1000
+              if mean_time_ms > max_response_time:
+                  violations.append({
+                      'test': benchmark['name'],
+                      'mean_time_ms': mean_time_ms,
+                      'threshold_ms': max_response_time
+                  })
+          
+          passed = len(violations) == 0
+          
+          print(f"Performance Gate: {'PASSED' if passed else 'FAILED'}")
+          print(f"Performance violations: {len(violations)}")
+          
+          if violations:
+              print("\nViolations:")
+              for v in violations:
+                  print(f"  - {v['test']}: {v['mean_time_ms']:.2f}ms (max: {v['threshold_ms']}ms)")
+          
+          with open('performance-gate-report.json', 'w') as f:
+              json.dump({
+                  'passed': passed,
+                  'violations': violations
+              }, f, indent=2)
+          
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write(f"passed={'true' if passed else 'false'}\n")
+          
+          if not passed:
+              sys.exit(1)
+          EOF
+      
+      - name: Compare with baseline
+        uses: benchmark-action/github-action-benchmark@v1
+        with:
+          tool: 'pytest'
+          output-file-path: phishing-detection-system/benchmark-results.json
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          alert-threshold: '150%'
+          comment-on-alert: true
+          fail-on-alert: true
+          auto-push: false
+      
+      - name: Upload performance reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-gate-reports
+          path: |
+            phishing-detection-system/benchmark-results.json
+            phishing-detection-system/performance-gate-report.json
+
+  # Gate 4: Security Gate
+  security-gate:
+    name: Quality Gate - Security
+    runs-on: ubuntu-latest
+    outputs:
+      security_passed: ${{ steps.check.outputs.passed }}
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      
+      - name: Install security tools
+        working-directory: ./phishing-detection-system
+        run: |
+          pip install --upgrade pip
+          pip install safety bandit
+      
+      - name: Run security checks
+        working-directory: ./phishing-detection-system
+        run: |
+          # Check dependencies for vulnerabilities
+          safety check --json --output safety-report.json || true
+          
+          # Run security linting
+          bandit -r app/ -f json -o bandit-report.json || true
+      
+      - name: Evaluate security results
+        id: check
+        working-directory: ./phishing-detection-system
+        run: |
+          python << 'EOF'
+          import json
+          import os
+          import sys
+          
+          # Check Safety results
+          safety_issues = []
+          try:
+              with open('safety-report.json', 'r') as f:
+                  safety_data = json.load(f)
+                  safety_issues = safety_data.get('vulnerabilities', [])
+          except:
+              pass
+          
+          # Check Bandit results
+          bandit_issues = []
+          try:
+              with open('bandit-report.json', 'r') as f:
+                  bandit_data = json.load(f)
+                  bandit_issues = [r for r in bandit_data.get('results', []) 
+                                   if r.get('issue_severity') in ['HIGH', 'CRITICAL']]
+          except:
+              pass
+          
+          critical_issues = len(safety_issues) + len(bandit_issues)
+          passed = critical_issues == 0
+          
+          print(f"Security Gate: {'PASSED' if passed else 'FAILED'}")
+          print(f"Safety vulnerabilities: {len(safety_issues)}")
+          print(f"Bandit high/critical issues: {len(bandit_issues)}")
+          
+          with open('security-gate-report.json', 'w') as f:
+              json.dump({
+                  'passed': passed,
+                  'safety_issues': len(safety_issues),
+                  'bandit_issues': len(bandit_issues)
+              }, f, indent=2)
+          
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write(f"passed={'true' if passed else 'false'}\n")
+          
+          if not passed:
+              sys.exit(1)
+          EOF
+      
+      - name: Upload security reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-gate-reports
+          path: |
+            phishing-detection-system/safety-report.json
+            phishing-detection-system/bandit-report.json
+            phishing-detection-system/security-gate-report.json
+
+  # Final deployment decision
+  deployment-decision:
+    name: Deployment Gate Decision
+    runs-on: ubuntu-latest
+    needs: [quality-gate, coverage-gate, performance-gate, security-gate]
+    if: always()
+    outputs:
+      can_deploy: ${{ steps.decide.outputs.can_deploy }}
+    
+    steps:
+      - name: Evaluate all gates
+        id: decide
+        run: |
+          QUALITY="${{ needs.quality-gate.result }}"
+          COVERAGE="${{ needs.coverage-gate.result }}"
+          PERFORMANCE="${{ needs.performance-gate.result }}"
+          SECURITY="${{ needs.security-gate.result }}"
+          
+          echo "Quality Gate: $QUALITY"
+          echo "Coverage Gate: $COVERAGE"
+          echo "Performance Gate: $PERFORMANCE"
+          echo "Security Gate: $SECURITY"
+          
+          # All gates must pass for deployment
+          if [ "$QUALITY" = "success" ] && \
+             [ "$COVERAGE" = "success" ] && \
+             [ "$PERFORMANCE" = "success" ] && \
+             [ "$SECURITY" = "success" ]; then
+            CAN_DEPLOY="true"
+            echo "✅ All deployment gates PASSED - Ready for deployment"
+          else
+            CAN_DEPLOY="false"
+            echo "❌ One or more deployment gates FAILED - Deployment blocked"
+          fi
+          
+          echo "can_deploy=$CAN_DEPLOY" >> $GITHUB_OUTPUT
+      
+      - name: Create deployment summary
+        run: |
+          echo "## 🚀 Deployment Gate Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Gate | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Quality | ${{ needs.quality-gate.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Coverage (${{ needs.coverage-gate.outputs.coverage_percent }}%) | ${{ needs.coverage-gate.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Performance | ${{ needs.performance-gate.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Security | ${{ needs.security-gate.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          if [ "${{ steps.decide.outputs.can_deploy }}" = "true" ]; then
+            echo "### ✅ Deployment Approved" >> $GITHUB_STEP_SUMMARY
+            echo "All quality gates passed. This build is ready for deployment." >> $GITHUB_STEP_SUMMARY
+          else
+            echo "### ❌ Deployment Blocked" >> $GITHUB_STEP_SUMMARY
+            echo "One or more quality gates failed. Please fix the issues before deploying." >> $GITHUB_STEP_SUMMARY
+          fi
+      
+      - name: Comment on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const canDeploy = '${{ steps.decide.outputs.can_deploy }}' === 'true';
+            const coverage = '${{ needs.coverage-gate.outputs.coverage_percent }}';
+            
+            let comment = '## 🚀 Deployment Gate Results\n\n';
+            comment += '| Gate | Status |\n';
+            comment += '|------|--------|\n';
+            comment += `| Quality | ${{ needs.quality-gate.result }} |\n`;
+            comment += `| Coverage (${coverage}%) | ${{ needs.coverage-gate.result }} |\n`;
+            comment += `| Performance | ${{ needs.performance-gate.result }} |\n`;
+            comment += `| Security | ${{ needs.security-gate.result }} |\n\n`;
+            
+            if (canDeploy) {
+              comment += '### ✅ Deployment Approved\n';
+              comment += 'All quality gates passed. This PR is ready to merge and deploy.';
+            } else {
+              comment += '### ❌ Deployment Blocked\n';
+              comment += 'One or more quality gates failed. Please review the failed checks and fix the issues.';
+            }
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+      
+      - name: Block deployment if gates failed
+        if: steps.decide.outputs.can_deploy != 'true'
+        run: |
+          echo "Deployment blocked due to failed quality gates"
+          exit 1

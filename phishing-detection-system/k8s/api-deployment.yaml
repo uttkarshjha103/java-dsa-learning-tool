@@ -1,0 +1,186 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: phishing-api
+  namespace: phishing-detection
+  labels:
+    app: phishing-api
+    component: backend
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: phishing-api
+  template:
+    metadata:
+      labels:
+        app: phishing-api
+        component: backend
+    spec:
+      initContainers:
+      - name: wait-for-mongodb
+        image: busybox:1.35
+        command: ['sh', '-c', 'until nc -z mongodb-service 27017; do echo waiting for mongodb; sleep 2; done;']
+      - name: wait-for-redis
+        image: busybox:1.35
+        command: ['sh', '-c', 'until nc -z redis-service 6379; do echo waiting for redis; sleep 2; done;']
+      containers:
+      - name: api
+        image: phishing-detection-api:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8000
+          name: http
+          protocol: TCP
+        env:
+        - name: ENVIRONMENT
+          valueFrom:
+            configMapKeyRef:
+              name: phishing-api-config
+              key: ENVIRONMENT
+        - name: DEBUG
+          valueFrom:
+            configMapKeyRef:
+              name: phishing-api-config
+              key: DEBUG
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: phishing-api-config
+              key: LOG_LEVEL
+        - name: MONGODB_DB_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: phishing-api-config
+              key: MONGODB_DB_NAME
+        - name: WORKERS
+          valueFrom:
+            configMapKeyRef:
+              name: phishing-api-config
+              key: WORKERS
+        - name: RATE_LIMIT_REQUESTS
+          valueFrom:
+            configMapKeyRef:
+              name: phishing-api-config
+              key: RATE_LIMIT_REQUESTS
+        - name: RATE_LIMIT_PERIOD
+          valueFrom:
+            configMapKeyRef:
+              name: phishing-api-config
+              key: RATE_LIMIT_PERIOD
+        - name: MONGODB_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: mongodb-secrets
+              key: MONGODB_ROOT_USERNAME
+        - name: MONGODB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mongodb-secrets
+              key: MONGODB_ROOT_PASSWORD
+        - name: MONGODB_URL
+          value: "mongodb://$(MONGODB_USERNAME):$(MONGODB_PASSWORD)@mongodb-service:27017"
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: redis-secrets
+              key: REDIS_PASSWORD
+        - name: REDIS_URL
+          value: "redis://:$(REDIS_PASSWORD)@redis-service:6379/0"
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: phishing-api-secrets
+              key: SECRET_KEY
+        - name: GEMINI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: phishing-api-secrets
+              key: GEMINI_API_KEY
+        - name: MISP_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: phishing-api-secrets
+              key: MISP_API_KEY
+        - name: MISP_URL
+          valueFrom:
+            secretKeyRef:
+              name: phishing-api-secrets
+              key: MISP_URL
+        - name: OTX_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: phishing-api-secrets
+              key: OTX_API_KEY
+        resources:
+          requests:
+            cpu: "1000m"
+            memory: "2Gi"
+          limits:
+            cpu: "2000m"
+            memory: "4Gi"
+        volumeMounts:
+        - name: api-logs
+          mountPath: /app/logs
+        - name: api-screenshots
+          mountPath: /app/screenshots
+        livenessProbe:
+          httpGet:
+            path: /api/v1/health
+            port: 8000
+            scheme: HTTP
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+          successThreshold: 1
+        readinessProbe:
+          httpGet:
+            path: /api/v1/health/ready
+            port: 8000
+            scheme: HTTP
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+          successThreshold: 1
+        startupProbe:
+          httpGet:
+            path: /api/v1/health/startup
+            port: 8000
+            scheme: HTTP
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 30
+          successThreshold: 1
+      volumes:
+      - name: api-logs
+        persistentVolumeClaim:
+          claimName: api-logs-pvc
+      - name: api-screenshots
+        persistentVolumeClaim:
+          claimName: api-screenshots-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: phishing-api-service
+  namespace: phishing-detection
+  labels:
+    app: phishing-api
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8000
+    targetPort: 8000
+    protocol: TCP
+    name: http
+  selector:
+    app: phishing-api
+  sessionAffinity: None

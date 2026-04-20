@@ -1,0 +1,48 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: phishing-detection-staging
+
+bases:
+  - ../../
+
+namePrefix: staging-
+
+commonLabels:
+  environment: staging
+
+patches:
+  - target:
+      kind: Deployment
+      name: phishing-api
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2
+  
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: phishing-api-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 2
+      - op: replace
+        path: /spec/maxReplicas
+        value: 5
+  
+  - target:
+      kind: PersistentVolumeClaim
+      name: mongodb-data-pvc
+    patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: "30Gi"
+
+configMapGenerator:
+  - name: phishing-api-config
+    behavior: merge
+    literals:
+      - ENVIRONMENT=staging
+      - DEBUG=false
+      - LOG_LEVEL=INFO

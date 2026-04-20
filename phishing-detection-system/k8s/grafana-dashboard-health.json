@@ -1,0 +1,346 @@
+{
+  "dashboard": {
+    "title": "Phishing Detection - Health & Auto-Scaling",
+    "tags": ["phishing-detection", "health", "autoscaling"],
+    "timezone": "browser",
+    "schemaVersion": 16,
+    "version": 0,
+    "refresh": "30s",
+    "panels": [
+      {
+        "id": 1,
+        "title": "Overall Health Status",
+        "type": "stat",
+        "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
+        "targets": [
+          {
+            "expr": "phishing_api_health_status{service=\"phishing-detection-api\"}",
+            "legendFormat": "Health Status"
+          }
+        ],
+        "options": {
+          "colorMode": "background",
+          "graphMode": "none",
+          "textMode": "value"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "mappings": [
+              {"type": "value", "value": "1", "text": "Healthy", "color": "green"},
+              {"type": "value", "value": "0", "text": "Unhealthy", "color": "red"}
+            ]
+          }
+        }
+      },
+      {
+        "id": 2,
+        "title": "Current Replicas",
+        "type": "stat",
+        "gridPos": {"h": 4, "w": 6, "x": 6, "y": 0},
+        "targets": [
+          {
+            "expr": "kube_deployment_status_replicas{deployment=\"phishing-api\"}",
+            "legendFormat": "Current Replicas"
+          }
+        ],
+        "options": {
+          "colorMode": "value",
+          "graphMode": "area",
+          "textMode": "value_and_name"
+        }
+      },
+      {
+        "id": 3,
+        "title": "CPU Utilization",
+        "type": "gauge",
+        "gridPos": {"h": 4, "w": 6, "x": 12, "y": 0},
+        "targets": [
+          {
+            "expr": "avg(rate(container_cpu_usage_seconds_total{pod=~\"phishing-api-.*\"}[5m])) * 100",
+            "legendFormat": "CPU %"
+          }
+        ],
+        "options": {
+          "showThresholdLabels": false,
+          "showThresholdMarkers": true
+        },
+        "fieldConfig": {
+          "defaults": {
+            "min": 0,
+            "max": 100,
+            "thresholds": {
+              "steps": [
+                {"value": 0, "color": "green"},
+                {"value": 70, "color": "yellow"},
+                {"value": 90, "color": "red"}
+              ]
+            },
+            "unit": "percent"
+          }
+        }
+      },
+      {
+        "id": 4,
+        "title": "Memory Utilization",
+        "type": "gauge",
+        "gridPos": {"h": 4, "w": 6, "x": 18, "y": 0},
+        "targets": [
+          {
+            "expr": "avg(container_memory_usage_bytes{pod=~\"phishing-api-.*\"} / container_spec_memory_limit_bytes{pod=~\"phishing-api-.*\"}) * 100",
+            "legendFormat": "Memory %"
+          }
+        ],
+        "options": {
+          "showThresholdLabels": false,
+          "showThresholdMarkers": true
+        },
+        "fieldConfig": {
+          "defaults": {
+            "min": 0,
+            "max": 100,
+            "thresholds": {
+              "steps": [
+                {"value": 0, "color": "green"},
+                {"value": 80, "color": "yellow"},
+                {"value": 90, "color": "red"}
+              ]
+            },
+            "unit": "percent"
+          }
+        }
+      },
+      {
+        "id": 5,
+        "title": "Component Health Status",
+        "type": "table",
+        "gridPos": {"h": 6, "w": 12, "x": 0, "y": 4},
+        "targets": [
+          {
+            "expr": "phishing_api_component_health",
+            "format": "table",
+            "instant": true
+          }
+        ],
+        "options": {
+          "showHeader": true
+        },
+        "fieldConfig": {
+          "overrides": [
+            {
+              "matcher": {"id": "byName", "options": "Value"},
+              "properties": [
+                {
+                  "id": "mappings",
+                  "value": [
+                    {"type": "value", "value": "1", "text": "Healthy", "color": "green"},
+                    {"type": "value", "value": "0", "text": "Unhealthy", "color": "red"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": 6,
+        "title": "Health Check Response Time",
+        "type": "graph",
+        "gridPos": {"h": 6, "w": 12, "x": 12, "y": 4},
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, rate(phishing_api_health_check_duration_seconds_bucket[5m]))",
+            "legendFormat": "p95"
+          },
+          {
+            "expr": "histogram_quantile(0.50, rate(phishing_api_health_check_duration_seconds_bucket[5m]))",
+            "legendFormat": "p50"
+          }
+        ],
+        "yaxes": [
+          {"format": "ms", "label": "Response Time"},
+          {"format": "short"}
+        ]
+      },
+      {
+        "id": 7,
+        "title": "Replica Count Over Time",
+        "type": "graph",
+        "gridPos": {"h": 6, "w": 12, "x": 0, "y": 10},
+        "targets": [
+          {
+            "expr": "kube_deployment_status_replicas{deployment=\"phishing-api\"}",
+            "legendFormat": "Current Replicas"
+          },
+          {
+            "expr": "kube_horizontalpodautoscaler_status_desired_replicas{horizontalpodautoscaler=\"phishing-api-hpa\"}",
+            "legendFormat": "Desired Replicas"
+          },
+          {
+            "expr": "kube_horizontalpodautoscaler_spec_min_replicas{horizontalpodautoscaler=\"phishing-api-hpa\"}",
+            "legendFormat": "Min Replicas"
+          },
+          {
+            "expr": "kube_horizontalpodautoscaler_spec_max_replicas{horizontalpodautoscaler=\"phishing-api-hpa\"}",
+            "legendFormat": "Max Replicas"
+          }
+        ],
+        "yaxes": [
+          {"format": "short", "label": "Replicas"},
+          {"format": "short"}
+        ]
+      },
+      {
+        "id": 8,
+        "title": "Resource Utilization Over Time",
+        "type": "graph",
+        "gridPos": {"h": 6, "w": 12, "x": 12, "y": 10},
+        "targets": [
+          {
+            "expr": "avg(rate(container_cpu_usage_seconds_total{pod=~\"phishing-api-.*\"}[5m])) * 100",
+            "legendFormat": "CPU %"
+          },
+          {
+            "expr": "avg(container_memory_usage_bytes{pod=~\"phishing-api-.*\"} / container_spec_memory_limit_bytes{pod=~\"phishing-api-.*\"}) * 100",
+            "legendFormat": "Memory %"
+          }
+        ],
+        "yaxes": [
+          {"format": "percent", "label": "Utilization %", "max": 100},
+          {"format": "short"}
+        ]
+      },
+      {
+        "id": 9,
+        "title": "Pod Restart Count",
+        "type": "graph",
+        "gridPos": {"h": 6, "w": 12, "x": 0, "y": 16},
+        "targets": [
+          {
+            "expr": "sum(kube_pod_container_status_restarts_total{pod=~\"phishing-api-.*\"}) by (pod)",
+            "legendFormat": "{{pod}}"
+          }
+        ],
+        "yaxes": [
+          {"format": "short", "label": "Restart Count"},
+          {"format": "short"}
+        ]
+      },
+      {
+        "id": 10,
+        "title": "HPA Scaling Events",
+        "type": "graph",
+        "gridPos": {"h": 6, "w": 12, "x": 12, "y": 16},
+        "targets": [
+          {
+            "expr": "changes(kube_deployment_status_replicas{deployment=\"phishing-api\"}[5m])",
+            "legendFormat": "Scaling Events"
+          }
+        ],
+        "yaxes": [
+          {"format": "short", "label": "Events"},
+          {"format": "short"}
+        ]
+      },
+      {
+        "id": 11,
+        "title": "Database Health",
+        "type": "stat",
+        "gridPos": {"h": 3, "w": 6, "x": 0, "y": 22},
+        "targets": [
+          {
+            "expr": "phishing_api_component_health{component=\"database\"}",
+            "legendFormat": "Database"
+          }
+        ],
+        "options": {
+          "colorMode": "background",
+          "graphMode": "none",
+          "textMode": "value"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "mappings": [
+              {"type": "value", "value": "1", "text": "Healthy", "color": "green"},
+              {"type": "value", "value": "0", "text": "Unhealthy", "color": "red"}
+            ]
+          }
+        }
+      },
+      {
+        "id": 12,
+        "title": "Redis Health",
+        "type": "stat",
+        "gridPos": {"h": 3, "w": 6, "x": 6, "y": 22},
+        "targets": [
+          {
+            "expr": "phishing_api_component_health{component=\"redis\"}",
+            "legendFormat": "Redis"
+          }
+        ],
+        "options": {
+          "colorMode": "background",
+          "graphMode": "none",
+          "textMode": "value"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "mappings": [
+              {"type": "value", "value": "1", "text": "Healthy", "color": "green"},
+              {"type": "value", "value": "0", "text": "Unhealthy", "color": "red"}
+            ]
+          }
+        }
+      },
+      {
+        "id": 13,
+        "title": "External APIs Health",
+        "type": "stat",
+        "gridPos": {"h": 3, "w": 6, "x": 12, "y": 22},
+        "targets": [
+          {
+            "expr": "phishing_api_component_health{component=\"external_apis\"}",
+            "legendFormat": "External APIs"
+          }
+        ],
+        "options": {
+          "colorMode": "background",
+          "graphMode": "none",
+          "textMode": "value"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "mappings": [
+              {"type": "value", "value": "1", "text": "Configured", "color": "green"},
+              {"type": "value", "value": "0", "text": "Not Configured", "color": "red"}
+            ]
+          }
+        }
+      },
+      {
+        "id": 14,
+        "title": "System Resources Health",
+        "type": "stat",
+        "gridPos": {"h": 3, "w": 6, "x": 18, "y": 22},
+        "targets": [
+          {
+            "expr": "phishing_api_component_health{component=\"system_resources\"}",
+            "legendFormat": "System Resources"
+          }
+        ],
+        "options": {
+          "colorMode": "background",
+          "graphMode": "none",
+          "textMode": "value"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "mappings": [
+              {"type": "value", "value": "1", "text": "Normal", "color": "green"},
+              {"type": "value", "value": "0", "text": "High Usage", "color": "red"}
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

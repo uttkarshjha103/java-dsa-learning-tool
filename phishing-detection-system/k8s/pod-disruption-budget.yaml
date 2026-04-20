@@ -1,0 +1,32 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: phishing-api-pdb
+  namespace: phishing-detection
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: phishing-api
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: mongodb-pdb
+  namespace: phishing-detection
+spec:
+  maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: mongodb
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: redis-pdb
+  namespace: phishing-detection
+spec:
+  maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: redis

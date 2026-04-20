@@ -1,0 +1,24 @@
+# Lightweight build-only Dockerfile for browser extension
+FROM node:18-alpine
+
+LABEL maintainer="phishing-detection-team"
+LABEL version="1.0"
+LABEL description="Phishing Detection Browser Extension - Build Container"
+
+WORKDIR /build
+
+# Install dependencies
+COPY package*.json ./
+RUN npm ci && npm cache clean --force
+
+# Copy source code
+COPY . .
+
+# Build the extension
+RUN npm run build
+
+# The built files will be in /build/dist
+# Use this with a volume mount to extract the built extension
+VOLUME ["/build/dist"]
+
+CMD ["echo", "Extension built successfully. Files are in /build/dist"]

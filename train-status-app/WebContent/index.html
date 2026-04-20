@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🚆 Train Status</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'Segoe UI', sans-serif;
+  background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.card {
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 20px;
+  padding: 40px;
+  width: 100%;
+  max-width: 440px;
+  backdrop-filter: blur(10px);
+  text-align: center;
+}
+h1 { color: #fff; font-size: 2em; margin-bottom: 8px; }
+p { color: #aaa; margin-bottom: 28px; font-size: 0.95em; }
+input {
+  width: 100%; padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.2);
+  background: rgba(255,255,255,0.1);
+  color: #fff; font-size: 1.05em;
+  outline: none; margin-bottom: 14px;
+  letter-spacing: 1px;
+}
+input::placeholder { color: #888; }
+button {
+  width: 100%; padding: 14px;
+  border-radius: 12px; border: none;
+  background: linear-gradient(135deg, #f093fb, #f5576c);
+  color: #fff; font-size: 1.05em;
+  font-weight: bold; cursor: pointer;
+  transition: transform 0.2s;
+}
+button:hover { transform: translateY(-2px); }
+.trains {
+  margin-top: 24px;
+  text-align: left;
+  background: rgba(0,0,0,0.2);
+  border-radius: 12px;
+  padding: 14px 18px;
+}
+.trains p { color: #ffd700; font-size: 0.82em; margin-bottom: 6px; }
+.trains span { color: #ccc; font-size: 0.8em; display: block; line-height: 1.8; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🚆 Train Status</h1>
+  <p>Enter your train number to check live status</p>
+  <form action="status" method="get">
+    <input type="text" name="trainNumber" placeholder="e.g. 12002" maxlength="10" required />
+    <button type="submit">Check Status 🔍</button>
+  </form>
+  <div class="trains">
+    <p>Sample Train Numbers:</p>
+    <span>
+      12002 — Shatabdi Express<br>
+      12301 — Howrah Rajdhani<br>
+      12951 — Mumbai Rajdhani<br>
+      12259 — Duronto Express<br>
+      22691 — Rajdhani Express<br>
+      12627 — Karnataka Express
+    </span>
+  </div>
+</div>
+</body>
+</html>

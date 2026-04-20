@@ -1,0 +1,301 @@
+{
+  "dashboards": [
+    {
+      "id": "api-requests-dashboard",
+      "title": "API Requests & Responses",
+      "description": "Monitor API request patterns, response times, and status codes",
+      "visualizations": [
+        {
+          "type": "line",
+          "title": "API Requests Over Time",
+          "query": "log_category:api_request",
+          "field": "@timestamp",
+          "interval": "1m"
+        },
+        {
+          "type": "pie",
+          "title": "HTTP Status Codes Distribution",
+          "query": "log_category:api_request",
+          "field": "log.status_code"
+        },
+        {
+          "type": "histogram",
+          "title": "Response Time Distribution",
+          "query": "log_category:api_request AND log.duration_ms:*",
+          "field": "log.duration_ms",
+          "interval": 10
+        },
+        {
+          "type": "table",
+          "title": "Slowest API Endpoints",
+          "query": "log_category:api_request AND log.duration_ms:*",
+          "fields": ["log.path", "log.method", "log.duration_ms"],
+          "sort": "log.duration_ms:desc",
+          "size": 10
+        },
+        {
+          "type": "metric",
+          "title": "Average Response Time",
+          "query": "log_category:api_request",
+          "field": "log.duration_ms",
+          "aggregation": "avg"
+        },
+        {
+          "type": "metric",
+          "title": "Total Requests",
+          "query": "log_category:api_request",
+          "aggregation": "count"
+        }
+      ]
+    },
+    {
+      "id": "errors-dashboard",
+      "title": "Errors & Exceptions",
+      "description": "Track application errors, exceptions, and error rates",
+      "visualizations": [
+        {
+          "type": "line",
+          "title": "Error Rate Over Time",
+          "query": "log.level:ERROR OR log.level:CRITICAL",
+          "field": "@timestamp",
+          "interval": "5m"
+        },
+        {
+          "type": "pie",
+          "title": "Error Types Distribution",
+          "query": "log_category:error",
+          "field": "log.logger"
+        },
+        {
+          "type": "table",
+          "title": "Recent Errors",
+          "query": "log.level:ERROR OR log.level:CRITICAL",
+          "fields": ["@timestamp", "log.logger", "log.message", "log.error"],
+          "sort": "@timestamp:desc",
+          "size": 20
+        },
+        {
+          "type": "table",
+          "title": "Error Stack Traces",
+          "query": "log.exception:*",
+          "fields": ["@timestamp", "log.logger", "log.message", "log.exception"],
+          "sort": "@timestamp:desc",
+          "size": 10
+        },
+        {
+          "type": "metric",
+          "title": "Total Errors (24h)",
+          "query": "log.level:ERROR OR log.level:CRITICAL",
+          "timeRange": "24h",
+          "aggregation": "count"
+        }
+      ]
+    },
+    {
+      "id": "detection-engine-dashboard",
+      "title": "Detection Engine Operations",
+      "description": "Monitor detection engine performance and operations",
+      "visualizations": [
+        {
+          "type": "line",
+          "title": "Detection Operations Over Time",
+          "query": "log_category:detection_engine",
+          "field": "@timestamp",
+          "interval": "1m"
+        },
+        {
+          "type": "pie",
+          "title": "Detection Engine Components",
+          "query": "log_category:detection_engine",
+          "field": "log.logger"
+        },
+        {
+          "type": "histogram",
+          "title": "Detection Time Distribution",
+          "query": "log_category:detection_engine AND log.duration_ms:*",
+          "field": "log.duration_ms",
+          "interval": 5
+        },
+        {
+          "type": "table",
+          "title": "Recent Detection Operations",
+          "query": "log_category:detection_engine",
+          "fields": ["@timestamp", "log.logger", "log.message", "log.duration_ms"],
+          "sort": "@timestamp:desc",
+          "size": 20
+        },
+        {
+          "type": "metric",
+          "title": "Average Detection Time",
+          "query": "log_category:detection_engine AND log.duration_ms:*",
+          "field": "log.duration_ms",
+          "aggregation": "avg"
+        }
+      ]
+    },
+    {
+      "id": "external-api-dashboard",
+      "title": "External API Calls",
+      "description": "Monitor external API integrations and performance",
+      "visualizations": [
+        {
+          "type": "line",
+          "title": "External API Calls Over Time",
+          "query": "log_category:external_api",
+          "field": "@timestamp",
+          "interval": "5m"
+        },
+        {
+          "type": "pie",
+          "title": "External API Distribution",
+          "query": "log_category:external_api",
+          "field": "log.logger"
+        },
+        {
+          "type": "histogram",
+          "title": "External API Response Times",
+          "query": "log_category:external_api AND log.duration_ms:*",
+          "field": "log.duration_ms",
+          "interval": 50
+        },
+        {
+          "type": "table",
+          "title": "Slow External API Calls",
+          "query": "log_category:external_api AND log.duration_ms:>1000",
+          "fields": ["@timestamp", "log.logger", "log.message", "log.duration_ms"],
+          "sort": "log.duration_ms:desc",
+          "size": 10
+        },
+        {
+          "type": "table",
+          "title": "Failed External API Calls",
+          "query": "log_category:external_api AND log.level:ERROR",
+          "fields": ["@timestamp", "log.logger", "log.message", "log.error"],
+          "sort": "@timestamp:desc",
+          "size": 10
+        }
+      ]
+    },
+    {
+      "id": "security-audit-dashboard",
+      "title": "Security Audit Logs",
+      "description": "Track security-related events and audit trail",
+      "visualizations": [
+        {
+          "type": "line",
+          "title": "Authentication Events",
+          "query": "log.logger:*auth* OR log.message:*authentication*",
+          "field": "@timestamp",
+          "interval": "1h"
+        },
+        {
+          "type": "table",
+          "title": "Failed Authentication Attempts",
+          "query": "log.logger:*auth* AND log.level:WARNING",
+          "fields": ["@timestamp", "log.user_id", "log.message", "k8s_pod"],
+          "sort": "@timestamp:desc",
+          "size": 20
+        },
+        {
+          "type": "table",
+          "title": "Rate Limit Violations",
+          "query": "log.message:*rate limit*",
+          "fields": ["@timestamp", "log.user_id", "log.message"],
+          "sort": "@timestamp:desc",
+          "size": 20
+        },
+        {
+          "type": "pie",
+          "title": "User Activity Distribution",
+          "query": "log.user_id:*",
+          "field": "log.user_id"
+        },
+        {
+          "type": "table",
+          "title": "Security Events",
+          "query": "log.logger:*security* OR log.logger:*audit*",
+          "fields": ["@timestamp", "log.level", "log.message", "log.user_id"],
+          "sort": "@timestamp:desc",
+          "size": 20
+        }
+      ]
+    },
+    {
+      "id": "performance-metrics-dashboard",
+      "title": "Performance Metrics",
+      "description": "Overall system performance and resource utilization",
+      "visualizations": [
+        {
+          "type": "line",
+          "title": "Request Volume",
+          "query": "*",
+          "field": "@timestamp",
+          "interval": "1m"
+        },
+        {
+          "type": "line",
+          "title": "P95 Response Time",
+          "query": "log.duration_ms:*",
+          "field": "@timestamp",
+          "metric": "log.duration_ms",
+          "aggregation": "percentiles",
+          "percentile": 95
+        },
+        {
+          "type": "line",
+          "title": "P99 Response Time",
+          "query": "log.duration_ms:*",
+          "field": "@timestamp",
+          "metric": "log.duration_ms",
+          "aggregation": "percentiles",
+          "percentile": 99
+        },
+        {
+          "type": "metric",
+          "title": "Requests/Second",
+          "query": "log_category:api_request",
+          "aggregation": "rate",
+          "interval": "1s"
+        },
+        {
+          "type": "pie",
+          "title": "Pod Distribution",
+          "query": "*",
+          "field": "k8s_pod"
+        },
+        {
+          "type": "table",
+          "title": "Top Trace IDs by Duration",
+          "query": "trace_id:* AND log.duration_ms:*",
+          "fields": ["trace_id", "log.duration_ms", "log.path"],
+          "aggregation": "sum",
+          "groupBy": "trace_id",
+          "sort": "log.duration_ms:desc",
+          "size": 10
+        }
+      ]
+    }
+  ],
+  "index_patterns": [
+    {
+      "title": "phishing-detection-*",
+      "timeFieldName": "@timestamp"
+    },
+    {
+      "title": "phishing-detection-api-*",
+      "timeFieldName": "@timestamp"
+    },
+    {
+      "title": "phishing-detection-errors-*",
+      "timeFieldName": "@timestamp"
+    },
+    {
+      "title": "phishing-detection-detection-*",
+      "timeFieldName": "@timestamp"
+    },
+    {
+      "title": "phishing-detection-external-*",
+      "timeFieldName": "@timestamp"
+    }
+  ]
+}

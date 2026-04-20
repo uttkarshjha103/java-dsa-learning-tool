@@ -1,0 +1,475 @@
+name: Scheduled Testing & Quality Checks
+
+on:
+  schedule:
+    # Nightly build at 2 AM UTC
+    - cron: '0 2 * * *'
+    # Weekly comprehensive test at 3 AM UTC on Sundays
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      test_type:
+        description: 'Type of test to run'
+        required: true
+        default: 'nightly'
+        type: choice
+        options:
+          - nightly
+          - weekly
+          - full
+
+env:
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '18'
+
+jobs:
+  # Determine test scope based on schedule or manual trigger
+  determine-scope:
+    name: Determine Test Scope
+    runs-on: ubuntu-latest
+    outputs:
+      is_nightly: ${{ steps.scope.outputs.is_nightly }}
+      is_weekly: ${{ steps.scope.outputs.is_weekly }}
+      test_label: ${{ steps.scope.outputs.test_label }}
+    
+    steps:
+      - name: Determine test scope
+        id: scope
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TEST_TYPE="${{ github.event.inputs.test_type }}"
+          elif [ "${{ github.event.schedule }}" = "0 2 * * *" ]; then
+            TEST_TYPE="nightly"
+          else
+            TEST_TYPE="weekly"
+          fi
+          
+          echo "test_label=$TEST_TYPE" >> $GITHUB_OUTPUT
+          
+          if [ "$TEST_TYPE" = "nightly" ]; then
+            echo "is_nightly=true" >> $GITHUB_OUTPUT
+            echo "is_weekly=false" >> $GITHUB_OUTPUT
+          else
+            echo "is_nightly=false" >> $GITHUB_OUTPUT
+            echo "is_weekly=true" >> $GITHUB_OUTPUT
+          fi
+
+  # Nightly comprehensive test suite
+  nightly-tests:
+    name: Nightly Test Suite
+    runs-on: ubuntu-latest
+    needs: determine-scope
+    if: needs.determine-scope.outputs.is_nightly == 'true'
+    timeout-minutes: 45
+    
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ping: 1})'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+      
+      - name: Install dependencies
+        working-directory: ./phishing-detection-system
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest-json-report pytest-html
+      
+      - name: Run comprehensive test suite
+        working-directory: ./phishing-detection-system
+        env:
+          MONGODB_URL: mongodb://localhost:27017
+          REDIS_URL: redis://localhost:6379
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_TEST }}
+          HYPOTHESIS_PROFILE: ci
+        run: |
+          pytest tests/ \
+            -v \
+            --cov=app \
+            --cov-report=xml \
+            --cov-report=html \
+            --cov-report=term-missing \
+            --json-report \
+            --json-report-file=test-report.json \
+            --html=test-report.html \
+            --self-contained-html \
+            --ignore=tests/test_load_performance_benchmark.py
+      
+      - name: Upload test reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-test-reports
+          path: |
+            phishing-detection-system/test-report.json
+            phishing-detection-system/test-report.html
+            phishing-detection-system/htmlcov/
+      
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./phishing-detection-system/coverage.xml
+          flags: nightly
+          name: nightly-tests
+
+  # Weekly extended test suite with performance benchmarks
+  weekly-tests:
+    name: Weekly Extended Test Suite
+    runs-on: ubuntu-latest
+    needs: determine-scope
+    if: needs.determine-scope.outputs.is_weekly == 'true'
+    timeout-minutes: 90
+    
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ping: 1})'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+      
+      - name: Install dependencies
+        working-directory: ./phishing-detection-system
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest-json-report pytest-html pytest-benchmark
+      
+      - name: Run full test suite with benchmarks
+        working-directory: ./phishing-detection-system
+        env:
+          MONGODB_URL: mongodb://localhost:27017
+          REDIS_URL: redis://localhost:6379
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_TEST }}
+          HYPOTHESIS_PROFILE: weekly
+        run: |
+          pytest tests/ \
+            -v \
+            --cov=app \
+            --cov-report=xml \
+            --cov-report=html \
+            --cov-report=term-missing \
+            --json-report \
+            --json-report-file=test-report-weekly.json \
+            --html=test-report-weekly.html \
+            --self-contained-html \
+            --benchmark-only \
+            --benchmark-json=benchmark-results.json
+      
+      - name: Store benchmark results
+        uses: benchmark-action/github-action-benchmark@v1
+        with:
+          tool: 'pytest'
+          output-file-path: phishing-detection-system/benchmark-results.json
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          auto-push: true
+          alert-threshold: '150%'
+          comment-on-alert: true
+          fail-on-alert: false
+      
+      - name: Upload test reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: weekly-test-reports
+          path: |
+            phishing-detection-system/test-report-weekly.json
+            phishing-detection-system/test-report-weekly.html
+            phishing-detection-system/htmlcov/
+            phishing-detection-system/benchmark-results.json
+      
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./phishing-detection-system/coverage.xml
+          flags: weekly
+          name: weekly-tests
+
+  # Flaky test detection
+  flaky-test-detection:
+    name: Flaky Test Detection
+    runs-on: ubuntu-latest
+    needs: determine-scope
+    timeout-minutes: 60
+    
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ping: 1})'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+      
+      - name: Install dependencies
+        working-directory: ./phishing-detection-system
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest-rerunfailures pytest-json-report
+      
+      - name: Run tests multiple times to detect flakiness
+        working-directory: ./phishing-detection-system
+        env:
+          MONGODB_URL: mongodb://localhost:27017
+          REDIS_URL: redis://localhost:6379
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_TEST }}
+        run: |
+          # Run tests 5 times to detect flaky tests
+          for i in {1..5}; do
+            echo "=== Test run $i ==="
+            pytest tests/ \
+              -v \
+              --json-report \
+              --json-report-file=test-run-$i.json \
+              --ignore=tests/test_load_performance_benchmark.py \
+              || true
+          done
+      
+      - name: Analyze flaky tests
+        working-directory: ./phishing-detection-system
+        run: |
+          python << 'EOF'
+          import json
+          import os
+          from collections import defaultdict
+          
+          # Collect test results from all runs
+          test_results = defaultdict(list)
+          
+          for i in range(1, 6):
+              filename = f"test-run-{i}.json"
+              if os.path.exists(filename):
+                  with open(filename, 'r') as f:
+                      data = json.load(f)
+                      for test in data.get('tests', []):
+                          test_id = test.get('nodeid', '')
+                          outcome = test.get('outcome', '')
+                          test_results[test_id].append(outcome)
+          
+          # Identify flaky tests (tests with inconsistent outcomes)
+          flaky_tests = []
+          for test_id, outcomes in test_results.items():
+              unique_outcomes = set(outcomes)
+              if len(unique_outcomes) > 1:
+                  pass_count = outcomes.count('passed')
+                  fail_count = outcomes.count('failed')
+                  flaky_tests.append({
+                      'test': test_id,
+                      'pass_count': pass_count,
+                      'fail_count': fail_count,
+                      'outcomes': outcomes
+                  })
+          
+          # Generate flaky test report
+          with open('flaky-tests-report.json', 'w') as f:
+              json.dump({
+                  'total_flaky_tests': len(flaky_tests),
+                  'flaky_tests': flaky_tests
+              }, f, indent=2)
+          
+          # Print summary
+          print(f"\n=== Flaky Test Detection Summary ===")
+          print(f"Total flaky tests detected: {len(flaky_tests)}")
+          if flaky_tests:
+              print("\nFlaky tests:")
+              for test in flaky_tests:
+                  print(f"  - {test['test']}")
+                  print(f"    Passed: {test['pass_count']}/5, Failed: {test['fail_count']}/5")
+          EOF
+      
+      - name: Upload flaky test report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flaky-test-report
+          path: |
+            phishing-detection-system/flaky-tests-report.json
+            phishing-detection-system/test-run-*.json
+      
+      - name: Comment on flaky tests
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const reportPath = 'phishing-detection-system/flaky-tests-report.json';
+            
+            if (fs.existsSync(reportPath)) {
+              const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+              
+              if (report.total_flaky_tests > 0) {
+                let comment = '## ⚠️ Flaky Tests Detected\n\n';
+                comment += `Found ${report.total_flaky_tests} flaky test(s) in scheduled run:\n\n`;
+                
+                report.flaky_tests.forEach(test => {
+                  comment += `- \`${test.test}\`\n`;
+                  comment += `  - Passed: ${test.pass_count}/5, Failed: ${test.fail_count}/5\n`;
+                });
+                
+                comment += '\n**Action Required**: Please investigate and fix these flaky tests.';
+                
+                github.rest.issues.create({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  title: `Flaky Tests Detected - ${new Date().toISOString().split('T')[0]}`,
+                  body: comment,
+                  labels: ['flaky-test', 'testing', 'bug']
+                });
+              }
+            }
+
+  # Send notifications
+  notify-results:
+    name: Send Test Notifications
+    runs-on: ubuntu-latest
+    needs: [determine-scope, nightly-tests, weekly-tests, flaky-test-detection]
+    if: always()
+    
+    steps:
+      - name: Download test artifacts
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+      
+      - name: Prepare notification message
+        id: prepare
+        run: |
+          TEST_TYPE="${{ needs.determine-scope.outputs.test_label }}"
+          
+          # Determine overall status
+          if [ "${{ needs.nightly-tests.result }}" = "success" ] || [ "${{ needs.weekly-tests.result }}" = "success" ]; then
+            STATUS="✅ SUCCESS"
+            COLOR="good"
+          elif [ "${{ needs.nightly-tests.result }}" = "failure" ] || [ "${{ needs.weekly-tests.result }}" = "failure" ]; then
+            STATUS="❌ FAILURE"
+            COLOR="danger"
+          else
+            STATUS="⚠️ PARTIAL"
+            COLOR="warning"
+          fi
+          
+          echo "status=$STATUS" >> $GITHUB_OUTPUT
+          echo "color=$COLOR" >> $GITHUB_OUTPUT
+          echo "test_type=$TEST_TYPE" >> $GITHUB_OUTPUT
+      
+      - name: Send Slack notification
+        if: always()
+        uses: slackapi/slack-github-action@v1
+        with:
+          payload: |
+            {
+              "text": "Phishing Detection System - ${{ steps.prepare.outputs.test_type }} Test Results",
+              "attachments": [
+                {
+                  "color": "${{ steps.prepare.outputs.color }}",
+                  "fields": [
+                    {
+                      "title": "Status",
+                      "value": "${{ steps.prepare.outputs.status }}",
+                      "short": true
+                    },
+                    {
+                      "title": "Test Type",
+                      "value": "${{ steps.prepare.outputs.test_type }}",
+                      "short": true
+                    },
+                    {
+                      "title": "Repository",
+                      "value": "${{ github.repository }}",
+                      "short": true
+                    },
+                    {
+                      "title": "Workflow",
+                      "value": "<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Run>",
+                      "short": true
+                    }
+                  ]
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        continue-on-error: true
+      
+      - name: Create GitHub summary
+        if: always()
+        run: |
+          echo "## ${{ steps.prepare.outputs.test_type }} Test Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Status**: ${{ steps.prepare.outputs.status }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Date**: $(date -u +"%Y-%m-%d %H:%M:%S UTC")" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Job Results" >> $GITHUB_STEP_SUMMARY
+          echo "- Nightly Tests: ${{ needs.nightly-tests.result }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Weekly Tests: ${{ needs.weekly-tests.result }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Flaky Test Detection: ${{ needs.flaky-test-detection.result }}" >> $GITHUB_STEP_SUMMARY

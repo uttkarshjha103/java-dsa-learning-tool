@@ -1,0 +1,585 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  namespace: phishing-detection
+data:
+  system-overview.json: |
+    {
+      "dashboard": {
+        "title": "Phishing Detection - System Overview",
+        "tags": ["phishing-detection", "overview"],
+        "timezone": "browser",
+        "schemaVersion": 16,
+        "version": 1,
+        "refresh": "30s",
+        "time": {
+          "from": "now-1h",
+          "to": "now"
+        },
+        "panels": [
+          {
+            "id": 1,
+            "title": "Request Rate",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+            "targets": [
+              {
+                "expr": "sum(rate(http_requests_total{job=\"phishing-api\"}[5m])) by (method)",
+                "legendFormat": "{{method}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "reqps", "label": "Requests/sec"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 2,
+            "title": "Response Time (p95)",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+            "targets": [
+              {
+                "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=\"phishing-api\"}[5m])) by (le, endpoint))",
+                "legendFormat": "{{endpoint}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "s", "label": "Response Time"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 3,
+            "title": "Error Rate",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+            "targets": [
+              {
+                "expr": "sum(rate(http_requests_total{job=\"phishing-api\",status=~\"5..\"}[5m])) / sum(rate(http_requests_total{job=\"phishing-api\"}[5m]))",
+                "legendFormat": "Error Rate"
+              }
+            ],
+            "yaxes": [
+              {"format": "percentunit", "label": "Error Rate"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 4,
+            "title": "Cache Hit Rate",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+            "targets": [
+              {
+                "expr": "sum(rate(cache_hits_total[5m])) / sum(rate(cache_requests_total[5m]))",
+                "legendFormat": "Hit Rate"
+              }
+            ],
+            "yaxes": [
+              {"format": "percentunit", "label": "Hit Rate"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 5,
+            "title": "Active Requests",
+            "type": "stat",
+            "gridPos": {"h": 4, "w": 6, "x": 0, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(http_requests_in_progress{job=\"phishing-api\"})",
+                "legendFormat": "Active"
+              }
+            ]
+          },
+          {
+            "id": 6,
+            "title": "Total Requests (5m)",
+            "type": "stat",
+            "gridPos": {"h": 4, "w": 6, "x": 6, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(increase(http_requests_total{job=\"phishing-api\"}[5m]))",
+                "legendFormat": "Total"
+              }
+            ]
+          },
+          {
+            "id": 7,
+            "title": "Phishing Detected (5m)",
+            "type": "stat",
+            "gridPos": {"h": 4, "w": 6, "x": 12, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(increase(phishing_detected_total[5m]))",
+                "legendFormat": "Detected"
+              }
+            ],
+            "fieldConfig": {
+              "defaults": {
+                "color": {"mode": "thresholds"},
+                "thresholds": {
+                  "steps": [
+                    {"value": 0, "color": "green"},
+                    {"value": 10, "color": "yellow"},
+                    {"value": 50, "color": "red"}
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": 8,
+            "title": "Component Health",
+            "type": "stat",
+            "gridPos": {"h": 4, "w": 6, "x": 18, "y": 16},
+            "targets": [
+              {
+                "expr": "component_health_status",
+                "legendFormat": "{{component}}"
+              }
+            ],
+            "fieldConfig": {
+              "defaults": {
+                "mappings": [
+                  {"type": "value", "value": "1", "text": "Healthy", "color": "green"},
+                  {"type": "value", "value": "0", "text": "Unhealthy", "color": "red"}
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+
+  api-performance.json: |
+    {
+      "dashboard": {
+        "title": "Phishing Detection - API Performance",
+        "tags": ["phishing-detection", "api", "performance"],
+        "timezone": "browser",
+        "schemaVersion": 16,
+        "version": 1,
+        "refresh": "30s",
+        "time": {
+          "from": "now-1h",
+          "to": "now"
+        },
+        "panels": [
+          {
+            "id": 1,
+            "title": "Response Time Percentiles",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 24, "x": 0, "y": 0},
+            "targets": [
+              {
+                "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket{job=\"phishing-api\"}[5m])) by (le))",
+                "legendFormat": "p50"
+              },
+              {
+                "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=\"phishing-api\"}[5m])) by (le))",
+                "legendFormat": "p95"
+              },
+              {
+                "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{job=\"phishing-api\"}[5m])) by (le))",
+                "legendFormat": "p99"
+              }
+            ],
+            "yaxes": [
+              {"format": "s", "label": "Response Time"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 2,
+            "title": "Requests by Endpoint",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+            "targets": [
+              {
+                "expr": "sum(rate(http_requests_total{job=\"phishing-api\"}[5m])) by (endpoint)",
+                "legendFormat": "{{endpoint}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "reqps", "label": "Requests/sec"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 3,
+            "title": "Response Time by Endpoint",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+            "targets": [
+              {
+                "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=\"phishing-api\"}[5m])) by (le, endpoint))",
+                "legendFormat": "{{endpoint}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "s", "label": "Response Time (p95)"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 4,
+            "title": "Status Code Distribution",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(rate(http_requests_total{job=\"phishing-api\"}[5m])) by (status)",
+                "legendFormat": "{{status}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "reqps", "label": "Requests/sec"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 5,
+            "title": "Error Rate by Endpoint",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(rate(http_requests_total{job=\"phishing-api\",status=~\"5..\"}[5m])) by (endpoint) / sum(rate(http_requests_total{job=\"phishing-api\"}[5m])) by (endpoint)",
+                "legendFormat": "{{endpoint}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "percentunit", "label": "Error Rate"},
+              {"format": "short"}
+            ]
+          }
+        ]
+      }
+    }
+
+  detection-engine.json: |
+    {
+      "dashboard": {
+        "title": "Phishing Detection - Detection Engine",
+        "tags": ["phishing-detection", "detection"],
+        "timezone": "browser",
+        "schemaVersion": 16,
+        "version": 1,
+        "refresh": "30s",
+        "time": {
+          "from": "now-1h",
+          "to": "now"
+        },
+        "panels": [
+          {
+            "id": 1,
+            "title": "Detection Requests by Type",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+            "targets": [
+              {
+                "expr": "sum(rate(detection_requests_total[5m])) by (detection_type)",
+                "legendFormat": "{{detection_type}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "reqps", "label": "Detections/sec"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 2,
+            "title": "Detection Duration by Type",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+            "targets": [
+              {
+                "expr": "histogram_quantile(0.95, sum(rate(detection_duration_seconds_bucket[5m])) by (le, detection_type))",
+                "legendFormat": "{{detection_type}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "s", "label": "Duration (p95)"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 3,
+            "title": "Phishing Detected by Source",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+            "targets": [
+              {
+                "expr": "sum(rate(phishing_detected_total[5m])) by (source)",
+                "legendFormat": "{{source}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "short", "label": "Detections/sec"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 4,
+            "title": "Detection Confidence Distribution",
+            "type": "heatmap",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+            "targets": [
+              {
+                "expr": "sum(rate(detection_confidence_score_bucket[5m])) by (le)",
+                "format": "heatmap",
+                "legendFormat": "{{le}}"
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "title": "Verdict Distribution",
+            "type": "piechart",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(increase(detection_requests_total[1h])) by (verdict)",
+                "legendFormat": "{{verdict}}"
+              }
+            ]
+          },
+          {
+            "id": 6,
+            "title": "False Positives",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(rate(false_positives_total[5m])) by (detection_type)",
+                "legendFormat": "{{detection_type}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "short", "label": "False Positives/sec"},
+              {"format": "short"}
+            ]
+          }
+        ]
+      }
+    }
+
+  infrastructure.json: |
+    {
+      "dashboard": {
+        "title": "Phishing Detection - Infrastructure",
+        "tags": ["phishing-detection", "infrastructure"],
+        "timezone": "browser",
+        "schemaVersion": 16,
+        "version": 1,
+        "refresh": "30s",
+        "time": {
+          "from": "now-1h",
+          "to": "now"
+        },
+        "panels": [
+          {
+            "id": 1,
+            "title": "CPU Usage",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+            "targets": [
+              {
+                "expr": "sum(rate(container_cpu_usage_seconds_total{pod=~\"phishing-api-.*\"}[5m])) by (pod) * 100",
+                "legendFormat": "{{pod}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "percent", "label": "CPU %", "max": 100},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 2,
+            "title": "Memory Usage",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+            "targets": [
+              {
+                "expr": "sum(container_memory_usage_bytes{pod=~\"phishing-api-.*\"}) by (pod) / 1024 / 1024",
+                "legendFormat": "{{pod}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "mbytes", "label": "Memory"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 3,
+            "title": "Pod Count",
+            "type": "stat",
+            "gridPos": {"h": 4, "w": 6, "x": 0, "y": 8},
+            "targets": [
+              {
+                "expr": "count(kube_pod_info{pod=~\"phishing-api-.*\"})",
+                "legendFormat": "Pods"
+              }
+            ]
+          },
+          {
+            "id": 4,
+            "title": "Pod Restarts",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 6, "y": 8},
+            "targets": [
+              {
+                "expr": "sum(kube_pod_container_status_restarts_total{pod=~\"phishing-api-.*\"}) by (pod)",
+                "legendFormat": "{{pod}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "short", "label": "Restarts"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 5,
+            "title": "Network I/O",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(rate(container_network_receive_bytes_total{pod=~\"phishing-api-.*\"}[5m])) by (pod)",
+                "legendFormat": "RX {{pod}}"
+              },
+              {
+                "expr": "sum(rate(container_network_transmit_bytes_total{pod=~\"phishing-api-.*\"}[5m])) by (pod)",
+                "legendFormat": "TX {{pod}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "Bps", "label": "Bytes/sec"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 6,
+            "title": "Disk I/O",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(rate(container_fs_reads_bytes_total{pod=~\"phishing-api-.*\"}[5m])) by (pod)",
+                "legendFormat": "Read {{pod}}"
+              },
+              {
+                "expr": "sum(rate(container_fs_writes_bytes_total{pod=~\"phishing-api-.*\"}[5m])) by (pod)",
+                "legendFormat": "Write {{pod}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "Bps", "label": "Bytes/sec"},
+              {"format": "short"}
+            ]
+          }
+        ]
+      }
+    }
+
+  error-tracking.json: |
+    {
+      "dashboard": {
+        "title": "Phishing Detection - Error Tracking",
+        "tags": ["phishing-detection", "errors"],
+        "timezone": "browser",
+        "schemaVersion": 16,
+        "version": 1,
+        "refresh": "30s",
+        "time": {
+          "from": "now-1h",
+          "to": "now"
+        },
+        "panels": [
+          {
+            "id": 1,
+            "title": "Error Rate",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 24, "x": 0, "y": 0},
+            "targets": [
+              {
+                "expr": "sum(rate(phishing_api_errors_total[5m])) by (error_type)",
+                "legendFormat": "{{error_type}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "short", "label": "Errors/sec"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 2,
+            "title": "Errors by Endpoint",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+            "targets": [
+              {
+                "expr": "sum(rate(phishing_api_errors_total[5m])) by (endpoint)",
+                "legendFormat": "{{endpoint}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "short", "label": "Errors/sec"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 3,
+            "title": "External API Errors",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+            "targets": [
+              {
+                "expr": "sum(rate(external_api_errors_total[5m])) by (api_name)",
+                "legendFormat": "{{api_name}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "short", "label": "Errors/sec"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 4,
+            "title": "Database Errors",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(rate(db_errors_total[5m])) by (operation, error_type)",
+                "legendFormat": "{{operation}} - {{error_type}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "short", "label": "Errors/sec"},
+              {"format": "short"}
+            ]
+          },
+          {
+            "id": 5,
+            "title": "5xx Errors by Status Code",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(rate(http_requests_total{job=\"phishing-api\",status=~\"5..\"}[5m])) by (status)",
+                "legendFormat": "{{status}}"
+              }
+            ],
+            "yaxes": [
+              {"format": "short", "label": "Errors/sec"},
+              {"format": "short"}
+            ]
+          }
+        ]
+      }
+    }

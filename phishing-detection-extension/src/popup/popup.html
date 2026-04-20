@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishing Detection Shield</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Header with Branding -->
+        <div class="header">
+            <div class="header-content">
+                <div class="header-title">
+                    <span class="shield-icon">🛡️</span>
+                    <div>
+                        <h1>Phishing Shield</h1>
+                        <p class="subtitle">Real-time threat detection</p>
+                    </div>
+                </div>
+                <div class="header-status" id="header-status">
+                    <span class="status-dot"></span>
+                    <span class="status-text">Ready</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Current Page Analysis Section -->
+        <div class="section current-page-section">
+            <div class="section-header">
+                <h2>Current Page</h2>
+                <span class="section-icon">📄</span>
+            </div>
+            <div id="current-url" class="url-display"></div>
+            <div class="scan-controls">
+                <button id="scan-btn" class="btn btn-primary btn-lg">
+                    <span class="btn-icon">🔍</span>
+                    <span>Scan This Page</span>
+                </button>
+                <div id="scan-loading" class="scan-loading" style="display: none;">
+                    <div class="spinner"></div>
+                    <span>Analyzing...</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analysis Result Section -->
+        <div id="result-section" class="section result-section" style="display: none;">
+            <div class="section-header">
+                <h2>Analysis Result</h2>
+                <span class="section-icon">📊</span>
+            </div>
+            <div id="result-content" class="result-content"></div>
+        </div>
+
+        <!-- Quick Actions Section -->
+        <div class="section actions-section">
+            <div class="section-header">
+                <h2>Quick Actions</h2>
+                <span class="section-icon">⚡</span>
+            </div>
+            <div class="actions-grid">
+                <button id="report-btn" class="btn btn-danger btn-action">
+                    <span class="btn-icon">🚨</span>
+                    <span>Report Phishing</span>
+                </button>
+                <button id="feedback-btn" class="btn btn-secondary btn-action">
+                    <span class="btn-icon">💬</span>
+                    <span>Send Feedback</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Settings Section -->
+        <div class="section settings-section">
+            <div class="section-header">
+                <h2>Settings</h2>
+                <span class="section-icon">⚙️</span>
+            </div>
+            <div class="settings-list">
+                <div class="setting-item">
+                    <div class="setting-content">
+                        <label for="auto-scan" class="setting-label">
+                            <span class="setting-icon">🔄</span>
+                            <span>Auto-scan pages</span>
+                        </label>
+                        <p class="setting-description">Automatically scan pages when you visit them</p>
+                    </div>
+                    <input type="checkbox" id="auto-scan" class="toggle-switch" checked>
+                </div>
+                <div class="setting-item">
+                    <div class="setting-content">
+                        <label for="show-alerts" class="setting-label">
+                            <span class="setting-icon">🔔</span>
+                            <span>Show threat alerts</span>
+                        </label>
+                        <p class="setting-description">Display notifications for detected threats</p>
+                    </div>
+                    <input type="checkbox" id="show-alerts" class="toggle-switch" checked>
+                </div>
+                <div class="setting-item">
+                    <div class="setting-content">
+                        <label for="offline-mode" class="setting-label">
+                            <span class="setting-icon">📡</span>
+                            <span>Offline mode</span>
+                        </label>
+                        <p class="setting-description">Use cached data only (limited detection)</p>
+                    </div>
+                    <input type="checkbox" id="offline-mode" class="toggle-switch">
+                </div>
+            </div>
+        </div>
+
+        <!-- Cache Status Section -->
+        <div class="section cache-section">
+            <div class="section-header">
+                <h2>Cache Status</h2>
+                <span class="section-icon">💾</span>
+            </div>
+            <div class="cache-status-card">
+                <div class="cache-stat">
+                    <span class="cache-label">Cached Domains</span>
+                    <span class="cache-value" id="cache-count">0</span>
+                </div>
+                <div class="cache-stat">
+                    <span class="cache-label">Last Updated</span>
+                    <span class="cache-value" id="cache-updated">Never</span>
+                </div>
+                <button id="clear-cache-btn" class="btn btn-secondary btn-small">
+                    <span class="btn-icon">🗑️</span>
+                    <span>Clear Cache</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <div class="footer-content">
+                <div class="footer-info">
+                    <span class="version">v1.0.0</span>
+                    <span class="separator">•</span>
+                    <span id="connection-status" class="connection-status">Connected</span>
+                </div>
+                <div class="footer-links">
+                    <a href="#" id="settings-link" class="footer-link" title="Open settings">
+                        <span>⚙️</span>
+                    </a>
+                    <a href="#" id="help-link" class="footer-link" title="Get help">
+                        <span>❓</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Feedback Modal -->
+    <div id="feedback-modal" class="modal" style="display: none;">
+        <div class="modal-overlay"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Send Feedback</h2>
+                <button class="modal-close" aria-label="Close">
+                    <span class="close">&times;</span>
+                </button>
+            </div>
+            <p class="modal-description">
+                Help us improve detection accuracy by sharing your feedback
+            </p>
+            <form id="feedback-form" class="feedback-form">
+                <div class="form-group">
+                    <label for="feedback-verdict" class="form-label">
+                        <span class="label-text">Was this verdict correct?</span>
+                        <span class="label-required">*</span>
+                    </label>
+                    <select id="feedback-verdict" class="form-select" required>
+                        <option value="">-- Select an option --</option>
+                        <option value="correct">✓ Yes, the verdict was correct</option>
+                        <option value="false_positive">✗ False positive (legitimate site flagged)</option>
+                        <option value="false_negative">✗ False negative (phishing not detected)</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="feedback-confidence" class="form-label">
+                        <span class="label-text">Your confidence level</span>
+                        <span class="label-required">*</span>
+                    </label>
+                    <div class="confidence-container">
+                        <input type="range" id="feedback-confidence" class="confidence-slider" min="0" max="100" value="50">
+                        <span id="confidence-value" class="confidence-value">50%</span>
+                    </div>
+                    <p class="form-hint">How confident are you in this feedback?</p>
+                </div>
+
+                <div class="form-group">
+                    <label for="feedback-reason" class="form-label">
+                        <span class="label-text">Additional comments</span>
+                        <span class="label-optional">(optional)</span>
+                    </label>
+                    <textarea 
+                        id="feedback-reason" 
+                        class="form-textarea"
+                        rows="3" 
+                        placeholder="Tell us why you think this verdict is incorrect or what we should know..."
+                        maxlength="500"
+                    ></textarea>
+                    <div class="form-hint">
+                        <span id="char-count">0</span>/500 characters
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" id="feedback-cancel">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Submit Feedback</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Notification Container -->
+    <div id="notification-container" class="notification-container"></div>
+
+    <script src="popup.js"></script>
+</body>
+</html>

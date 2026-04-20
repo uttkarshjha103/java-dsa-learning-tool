@@ -1,0 +1,1043 @@
+openapi: 3.0.3
+info:
+  title: Phishing Detection System API
+  description: |
+    Real-Time AI/ML-Based Phishing Detection and Prevention System
+    
+    This API provides comprehensive phishing detection capabilities including:
+    - URL analysis with visual and structural detection
+    - Email content analysis with NLP
+    - SMS message analysis
+    - Domain reputation lookup
+    - Threat intelligence integration
+    - Real-time feedback and reporting
+    
+    ## Authentication
+    
+    The API supports two authentication methods:
+    1. OAuth 2.0 Bearer tokens
+    2. API Keys (X-API-Key header)
+    
+    ## Rate Limiting
+    
+    All endpoints are rate-limited. See response headers for current limits.
+    
+  version: 0.1.0
+  contact:
+    name: API Support
+    email: api-support@phishing-detection.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local development server
+  - url: https://api.phishing-detection.com/api/v1
+    description: Production server
+
+tags:
+  - name: health
+    description: Health check and monitoring endpoints
+  - name: auth
+    description: Authentication and authorization
+  - name: detection
+    description: Phishing detection and analysis
+  - name: reputation
+    description: Domain reputation lookup
+  - name: feedback
+    description: User feedback and reporting
+  - name: cache
+    description: Cache management
+  - name: email-plugin
+    description: Email plugin integration
+  - name: threat-feed
+    description: Threat intelligence feed management
+  - name: security
+    description: Security and audit logging
+
+paths:
+  /health:
+    get:
+      tags:
+        - health
+      summary: Health check
+      description: Check API health status
+      operationId: getHealth
+      responses:
+        '200':
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /health/detailed:
+    get:
+      tags:
+        - health
+      summary: Detailed health check
+      description: Get detailed health information including all dependencies
+      operationId: getDetailedHealth
+      responses:
+        '200':
+          description: Detailed health information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailedHealthResponse'
+
+  /metrics:
+    get:
+      tags:
+        - health
+      summary: Prometheus metrics
+      description: Get Prometheus-formatted metrics
+      operationId: getMetrics
+      responses:
+        '200':
+          description: Metrics in Prometheus format
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /auth/token:
+    post:
+      tags:
+        - auth
+      summary: Obtain access token
+      description: Get an OAuth 2.0 access token
+      operationId: getToken
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+                - grant_type
+                - username
+                - password
+              properties:
+                grant_type:
+                  type: string
+                  enum: [password, client_credentials]
+                username:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: Token generated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/register:
+    post:
+      tags:
+        - auth
+      summary: Register new user
+      description: Create a new user account
+      operationId: registerUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRegistration'
+      responses:
+        '201':
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /detect/url:
+    post:
+      tags:
+        - detection
+      summary: Analyze URL
+      description: Analyze a URL for phishing indicators using multiple detection engines
+      operationId: analyzeURL
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/URLAnalysisRequest'
+      responses:
+        '200':
+          description: Analysis completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/URLAnalysisResponse'
+        '400':
+          description: Invalid URL format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /detect/email:
+    post:
+      tags:
+        - detection
+      summary: Analyze email
+      description: Analyze email content for phishing indicators
+      operationId: analyzeEmail
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailAnalysisRequest'
+      responses:
+        '200':
+          description: Analysis completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailAnalysisResponse'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /detect/sms:
+    post:
+      tags:
+        - detection
+      summary: Analyze SMS
+      description: Analyze SMS message for phishing indicators
+      operationId: analyzeSMS
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SMSAnalysisRequest'
+      responses:
+        '200':
+          description: Analysis completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SMSAnalysisResponse'
+
+  /detect/batch:
+    post:
+      tags:
+        - detection
+      summary: Batch URL analysis
+      description: Analyze multiple URLs in a single request
+      operationId: batchAnalyzeURLs
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchAnalysisRequest'
+      responses:
+        '200':
+          description: Batch analysis completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchAnalysisResponse'
+
+  /reputation/domain/{domain}:
+    get:
+      tags:
+        - reputation
+      summary: Get domain reputation
+      description: Retrieve reputation score and analysis for a domain
+      operationId: getDomainReputation
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - name: domain
+          in: path
+          required: true
+          description: Domain name to check
+          schema:
+            type: string
+            example: example.com
+      responses:
+        '200':
+          description: Domain reputation retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainReputationResponse'
+        '404':
+          description: Domain not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /reputation/lookup:
+    post:
+      tags:
+        - reputation
+      summary: Bulk domain reputation lookup
+      description: Get reputation for multiple domains
+      operationId: bulkDomainLookup
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - domains
+              properties:
+                domains:
+                  type: array
+                  items:
+                    type: string
+                  maxItems: 100
+                  example: ["example.com", "test.com"]
+      responses:
+        '200':
+          description: Bulk lookup completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DomainReputationResponse'
+
+  /feedback:
+    post:
+      tags:
+        - feedback
+      summary: Submit feedback
+      description: Provide feedback on a detection result
+      operationId: submitFeedback
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackRequest'
+      responses:
+        '201':
+          description: Feedback submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackResponse'
+
+  /reports/phishing:
+    post:
+      tags:
+        - feedback
+      summary: Report phishing
+      description: Report a phishing attempt
+      operationId: reportPhishing
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhishingReportRequest'
+      responses:
+        '201':
+          description: Report submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhishingReportResponse'
+
+  /reports/{report_id}:
+    get:
+      tags:
+        - feedback
+      summary: Get report status
+      description: Check the status of a phishing report
+      operationId: getReportStatus
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - name: report_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Report status retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportStatusResponse'
+
+  /cache/stats:
+    get:
+      tags:
+        - cache
+      summary: Get cache statistics
+      description: Retrieve cache performance metrics
+      operationId: getCacheStats
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Cache statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CacheStatsResponse'
+
+  /cache/clear:
+    delete:
+      tags:
+        - cache
+      summary: Clear cache
+      description: Clear cache entries (admin only)
+      operationId: clearCache
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [domain_reputation, url_analysis, threat_intelligence]
+      responses:
+        '200':
+          description: Cache cleared successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  keys_deleted:
+                    type: integer
+
+  /email-plugin/analyze:
+    post:
+      tags:
+        - email-plugin
+      summary: Analyze email (plugin)
+      description: Optimized email analysis for email plugins
+      operationId: analyzeEmailPlugin
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailPluginAnalysisRequest'
+      responses:
+        '200':
+          description: Analysis completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailPluginAnalysisResponse'
+
+  /threat-feed/status:
+    get:
+      tags:
+        - threat-feed
+      summary: Get threat feed status
+      description: Get synchronization status of threat intelligence feeds
+      operationId: getThreatFeedStatus
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Threat feed status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ThreatFeedStatusResponse'
+
+  /threat-feed/sync:
+    post:
+      tags:
+        - threat-feed
+      summary: Trigger threat feed sync
+      description: Manually trigger threat intelligence synchronization (admin only)
+      operationId: syncThreatFeed
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sources:
+                  type: array
+                  items:
+                    type: string
+                    enum: [misp, otx]
+      responses:
+        '202':
+          description: Synchronization started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  job_id:
+                    type: string
+                  status_url:
+                    type: string
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [healthy, degraded, unhealthy]
+        timestamp:
+          type: string
+          format: date-time
+        version:
+          type: string
+        services:
+          type: object
+          additionalProperties:
+            type: string
+
+    DetailedHealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        version:
+          type: string
+        services:
+          type: object
+        system:
+          type: object
+          properties:
+            cpu_percent:
+              type: number
+            memory_percent:
+              type: number
+            disk_percent:
+              type: number
+
+    TokenResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          example: bearer
+        expires_in:
+          type: integer
+        refresh_token:
+          type: string
+
+    UserRegistration:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 8
+        full_name:
+          type: string
+        organization:
+          type: string
+
+    UserResponse:
+      type: object
+      properties:
+        user_id:
+          type: string
+        email:
+          type: string
+        api_key:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    URLAnalysisRequest:
+      type: object
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          format: uri
+          example: https://example.com
+        context:
+          type: object
+          properties:
+            source:
+              type: string
+              enum: [email, sms, browser, manual]
+            user_agent:
+              type: string
+
+    URLAnalysisResponse:
+      type: object
+      properties:
+        url:
+          type: string
+        risk_score:
+          type: number
+          minimum: 0
+          maximum: 1
+        classification:
+          type: string
+          enum: [safe, suspicious, phishing, malicious]
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        analysis:
+          type: object
+          properties:
+            url_structure:
+              type: object
+            visual_analysis:
+              type: object
+            threat_intelligence:
+              type: object
+            nlp_analysis:
+              type: object
+        recommendations:
+          type: array
+          items:
+            type: string
+        analysis_time_ms:
+          type: integer
+        request_id:
+          type: string
+
+    EmailAnalysisRequest:
+      type: object
+      required:
+        - subject
+        - body
+        - sender
+      properties:
+        subject:
+          type: string
+        body:
+          type: string
+        sender:
+          type: string
+          format: email
+        headers:
+          type: object
+        links:
+          type: array
+          items:
+            type: string
+
+    EmailAnalysisResponse:
+      type: object
+      properties:
+        risk_score:
+          type: number
+        classification:
+          type: string
+        confidence:
+          type: number
+        analysis:
+          type: object
+        recommendations:
+          type: array
+          items:
+            type: string
+        analysis_time_ms:
+          type: integer
+        request_id:
+          type: string
+
+    SMSAnalysisRequest:
+      type: object
+      required:
+        - message
+        - sender
+      properties:
+        message:
+          type: string
+        sender:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    SMSAnalysisResponse:
+      type: object
+      properties:
+        risk_score:
+          type: number
+        classification:
+          type: string
+        confidence:
+          type: number
+        analysis:
+          type: object
+        recommendations:
+          type: array
+          items:
+            type: string
+        analysis_time_ms:
+          type: integer
+        request_id:
+          type: string
+
+    BatchAnalysisRequest:
+      type: object
+      required:
+        - urls
+      properties:
+        urls:
+          type: array
+          items:
+            type: string
+          maxItems: 100
+        options:
+          type: object
+          properties:
+            include_visual_analysis:
+              type: boolean
+              default: false
+            priority:
+              type: string
+              enum: [low, normal, high]
+              default: normal
+
+    BatchAnalysisResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              url:
+                type: string
+              risk_score:
+                type: number
+              classification:
+                type: string
+              confidence:
+                type: number
+        total_analyzed:
+          type: integer
+        analysis_time_ms:
+          type: integer
+        request_id:
+          type: string
+
+    DomainReputationResponse:
+      type: object
+      properties:
+        domain:
+          type: string
+        reputation_score:
+          type: number
+        classification:
+          type: string
+        analysis:
+          type: object
+        cached:
+          type: boolean
+        cache_age_seconds:
+          type: integer
+
+    FeedbackRequest:
+      type: object
+      required:
+        - request_id
+        - feedback_type
+      properties:
+        request_id:
+          type: string
+        feedback_type:
+          type: string
+          enum: [false_positive, false_negative, correct, other]
+        url:
+          type: string
+        comments:
+          type: string
+        user_email:
+          type: string
+          format: email
+
+    FeedbackResponse:
+      type: object
+      properties:
+        feedback_id:
+          type: string
+        status:
+          type: string
+        message:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    PhishingReportRequest:
+      type: object
+      required:
+        - url
+        - type
+      properties:
+        url:
+          type: string
+        type:
+          type: string
+          enum: [email, sms, website, other]
+        description:
+          type: string
+        evidence:
+          type: object
+        reporter_email:
+          type: string
+          format: email
+
+    PhishingReportResponse:
+      type: object
+      properties:
+        report_id:
+          type: string
+        status:
+          type: string
+        message:
+          type: string
+        tracking_url:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    ReportStatusResponse:
+      type: object
+      properties:
+        report_id:
+          type: string
+        status:
+          type: string
+          enum: [submitted, investigating, resolved, closed]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        actions_taken:
+          type: array
+          items:
+            type: string
+
+    CacheStatsResponse:
+      type: object
+      properties:
+        total_keys:
+          type: integer
+        memory_used_mb:
+          type: number
+        hit_rate:
+          type: number
+        miss_rate:
+          type: number
+        evictions:
+          type: integer
+        categories:
+          type: object
+          additionalProperties:
+            type: integer
+
+    EmailPluginAnalysisRequest:
+      type: object
+      required:
+        - email_id
+        - subject
+        - sender
+      properties:
+        email_id:
+          type: string
+        subject:
+          type: string
+        body_html:
+          type: string
+        body_text:
+          type: string
+        sender:
+          type: string
+        recipients:
+          type: array
+          items:
+            type: string
+        headers:
+          type: object
+        attachments:
+          type: array
+          items:
+            type: object
+
+    EmailPluginAnalysisResponse:
+      type: object
+      properties:
+        email_id:
+          type: string
+        risk_score:
+          type: number
+        classification:
+          type: string
+        suspicious_links:
+          type: array
+          items:
+            type: string
+        sender_analysis:
+          type: object
+        recommendations:
+          type: array
+          items:
+            type: string
+
+    ThreatFeedStatusResponse:
+      type: object
+      properties:
+        scheduler_status:
+          type: string
+          enum: [running, stopped, error]
+        last_sync:
+          type: object
+          properties:
+            misp:
+              type: string
+              format: date-time
+            otx:
+              type: string
+              format: date-time
+        next_sync:
+          type: object
+          properties:
+            misp:
+              type: string
+              format: date-time
+            otx:
+              type: string
+              format: date-time
+        sync_intervals:
+          type: object
+          properties:
+            misp_hours:
+              type: integer
+            otx_hours:
+              type: integer
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+        request_id:
+          type: string

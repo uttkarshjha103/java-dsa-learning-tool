@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Plugin - Phishing Detection</title>
+    <link rel="stylesheet" href="popup.css">
+    <style>
+        .email-plugin-container {
+            padding: 12px;
+        }
+
+        .email-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .email-icon {
+            font-size: 24px;
+        }
+
+        .email-info {
+            flex: 1;
+        }
+
+        .email-from {
+            font-weight: 600;
+            color: #333;
+            font-size: 14px;
+        }
+
+        .email-subject {
+            color: #666;
+            font-size: 12px;
+            margin-top: 2px;
+        }
+
+        .threat-alert {
+            background-color: #fff3cd;
+            border: 1px solid #ffc107;
+            border-radius: 4px;
+            padding: 12px;
+            margin-bottom: 12px;
+            display: none;
+        }
+
+        .threat-alert.show {
+            display: block;
+        }
+
+        .threat-alert.high {
+            background-color: #f8d7da;
+            border-color: #f5c6cb;
+        }
+
+        .threat-alert.medium {
+            background-color: #fff3cd;
+            border-color: #ffc107;
+        }
+
+        .threat-alert-title {
+            font-weight: 600;
+            color: #856404;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .threat-alert.high .threat-alert-title {
+            color: #721c24;
+        }
+
+        .threat-alert-description {
+            font-size: 12px;
+            color: #856404;
+            margin-bottom: 8px;
+        }
+
+        .threat-alert.high .threat-alert-description {
+            color: #721c24;
+        }
+
+        .threat-recommendations {
+            font-size: 11px;
+            color: #856404;
+            margin-top: 8px;
+        }
+
+        .threat-recommendations li {
+            margin-bottom: 4px;
+            margin-left: 16px;
+        }
+
+        .email-analysis-section {
+            background-color: #f5f5f5;
+            border-radius: 4px;
+            padding: 12px;
+            margin-bottom: 12px;
+        }
+
+        .analysis-title {
+            font-weight: 600;
+            color: #333;
+            font-size: 13px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .analysis-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            margin-bottom: 8px;
+            font-size: 12px;
+        }
+
+        .analysis-item-icon {
+            flex-shrink: 0;
+            width: 16px;
+            text-align: center;
+        }
+
+        .analysis-item-content {
+            flex: 1;
+        }
+
+        .analysis-item-label {
+            font-weight: 500;
+            color: #333;
+        }
+
+        .analysis-item-value {
+            color: #666;
+            font-size: 11px;
+            margin-top: 2px;
+        }
+
+        .suspicious-links {
+            background-color: #fff3cd;
+            border-left: 3px solid #ffc107;
+            padding: 8px;
+            border-radius: 2px;
+            margin-bottom: 8px;
+        }
+
+        .suspicious-link-item {
+            font-size: 11px;
+            color: #856404;
+            margin-bottom: 4px;
+            word-break: break-all;
+            font-family: monospace;
+        }
+
+        .suspicious-link-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .sender-spoofing-warning {
+            background-color: #f8d7da;
+            border-left: 3px solid #dc3545;
+            padding: 8px;
+            border-radius: 2px;
+            margin-bottom: 8px;
+            color: #721c24;
+            font-size: 11px;
+        }
+
+        .email-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .email-action-btn {
+            flex: 1;
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background-color: #fff;
+            color: #333;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .email-action-btn:hover {
+            background-color: #f5f5f5;
+            border-color: #999;
+        }
+
+        .email-action-btn.primary {
+            background-color: #dc3545;
+            color: white;
+            border-color: #dc3545;
+        }
+
+        .email-action-btn.primary:hover {
+            background-color: #c82333;
+            border-color: #c82333;
+        }
+
+        .email-action-btn.success {
+            background-color: #28a745;
+            color: white;
+            border-color: #28a745;
+        }
+
+        .email-action-btn.success:hover {
+            background-color: #218838;
+            border-color: #218838;
+        }
+
+        .loading-spinner {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #333;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .confidence-badge {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 11px;
+            font-weight: 600;
+            background-color: #e9ecef;
+            color: #333;
+        }
+
+        .confidence-badge.high {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+
+        .confidence-badge.medium {
+            background-color: #fff3cd;
+            color: #856404;
+        }
+
+        .confidence-badge.low {
+            background-color: #d4edda;
+            color: #155724;
+        }
+
+        .url-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .url-list-item {
+            padding: 6px;
+            margin-bottom: 4px;
+            background-color: #fff;
+            border: 1px solid #ddd;
+            border-radius: 2px;
+            font-size: 11px;
+            word-break: break-all;
+            font-family: monospace;
+        }
+
+        .url-list-item.suspicious {
+            background-color: #fff3cd;
+            border-color: #ffc107;
+        }
+
+        .pattern-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .pattern-list-item {
+            padding: 4px 0;
+            font-size: 11px;
+            color: #666;
+        }
+
+        .pattern-list-item:before {
+            content: "• ";
+            color: #ffc107;
+            font-weight: bold;
+            margin-right: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="email-plugin-container">
+        <!-- Email Header -->
+        <div class="email-header">
+            <div class="email-icon">📧</div>
+            <div class="email-info">
+                <div class="email-from" id="email-from">From: [sender]</div>
+                <div class="email-subject" id="email-subject">Subject: [subject]</div>
+            </div>
+        </div>
+
+        <!-- Threat Alert -->
+        <div id="threat-alert" class="threat-alert">
+            <div class="threat-alert-title">
+                <span id="threat-icon">⚠️</span>
+                <span id="threat-title">Phishing Detected</span>
+            </div>
+            <div class="threat-alert-description" id="threat-description">
+                This email appears to be phishing
+            </div>
+            <ul class="threat-recommendations" id="threat-recommendations">
+                <li>Do not click any links in this email</li>
+                <li>Do not download attachments</li>
+                <li>Do not provide personal information</li>
+            </ul>
+        </div>
+
+        <!-- Analysis Results -->
+        <div class="email-analysis-section">
+            <div class="analysis-title">
+                <span>📊</span>
+                <span>Analysis Results</span>
+            </div>
+
+            <!-- Phishing Verdict -->
+            <div class="analysis-item">
+                <div class="analysis-item-icon">🎯</div>
+                <div class="analysis-item-content">
+                    <div class="analysis-item-label">Phishing Verdict</div>
+                    <div class="analysis-item-value">
+                        <span id="phishing-verdict">Analyzing...</span>
+                        <span id="confidence-badge" class="confidence-badge"></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sender Spoofing -->
+            <div class="analysis-item">
+                <div class="analysis-item-icon">👤</div>
+                <div class="analysis-item-content">
+                    <div class="analysis-item-label">Sender Verification</div>
+                    <div class="analysis-item-value" id="sender-status">Checking...</div>
+                </div>
+            </div>
+
+            <!-- Suspicious Links -->
+            <div id="suspicious-links-section" style="display: none;">
+                <div class="analysis-item">
+                    <div class="analysis-item-icon">🔗</div>
+                    <div class="analysis-item-content">
+                        <div class="analysis-item-label">Suspicious Links Found</div>
+                        <div class="suspicious-links" id="suspicious-links-list"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Suspicious Patterns -->
+            <div id="suspicious-patterns-section" style="display: none;">
+                <div class="analysis-item">
+                    <div class="analysis-item-icon">⚡</div>
+                    <div class="analysis-item-content">
+                        <div class="analysis-item-label">Suspicious Patterns</div>
+                        <ul class="pattern-list" id="suspicious-patterns-list"></ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Analysis Time -->
+            <div class="analysis-item">
+                <div class="analysis-item-icon">⏱️</div>
+                <div class="analysis-item-content">
+                    <div class="analysis-item-label">Analysis Time</div>
+                    <div class="analysis-item-value" id="analysis-time">--</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Email Actions -->
+        <div class="email-actions">
+            <button id="report-phishing-btn" class="email-action-btn primary" title="Report this email as phishing">
+                <span>🚨</span> Report
+            </button>
+            <button id="mark-safe-btn" class="email-action-btn success" title="Mark this email as safe">
+                <span>✓</span> Mark Safe
+            </button>
+            <button id="view-details-btn" class="email-action-btn" title="View detailed analysis">
+                <span>📋</span> Details
+            </button>
+        </div>
+    </div>
+
+    <script src="email-plugin.js"></script>
+</body>
+</html>

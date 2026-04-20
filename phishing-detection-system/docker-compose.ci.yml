@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  # MongoDB for testing
+  mongodb-test:
+    image: mongo:7.0
+    container_name: phishing-mongodb-test
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_DATABASE=phishing_detection_test
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand({ping: 1})"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - test-network
+
+  # Redis for caching in tests
+  redis-test:
+    image: redis:7-alpine
+    container_name: phishing-redis-test
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - test-network
+
+  # Backend service for integration testing
+  backend-test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: phishing-backend-test
+    ports:
+      - "8000:8000"
+    environment:
+      - MONGODB_URL=mongodb://mongodb-test:27017
+      - REDIS_URL=redis://redis-test:6379
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-test_key}
+      - MISP_URL=${MISP_URL:-http://test-misp.local}
+      - MISP_API_KEY=${MISP_API_KEY:-test_key}
+      - OTX_API_KEY=${OTX_API_KEY:-test_key}
+      - LOG_LEVEL=INFO
+    depends_on:
+      mongodb-test:
+        condition: service_healthy
+      redis-test:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - test-network
+
+networks:
+  test-network:
+    driver: bridge

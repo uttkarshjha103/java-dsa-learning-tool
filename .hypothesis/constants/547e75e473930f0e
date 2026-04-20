@@ -1,0 +1,4 @@
+# file: C:\Users\UttkarshJha\git init\snake-game\src\input\input_handler.py
+# hypothesis_version: 6.151.9
+
+['DOWN', 'LEFT', 'NONE', 'PAUSE', 'RESTART', 'RIGHT', 'UP']

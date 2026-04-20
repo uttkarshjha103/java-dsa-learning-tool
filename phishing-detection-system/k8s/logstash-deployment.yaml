@@ -1,0 +1,221 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: logstash-config
+  namespace: phishing-detection
+data:
+  logstash.yml: |
+    http.host: "0.0.0.0"
+    path.config: /usr/share/logstash/pipeline
+    xpack.monitoring.enabled: false
+  
+  logstash.conf: |
+    input {
+      beats {
+        port => 5044
+      }
+    }
+    
+    filter {
+      # Parse JSON logs
+      if [message] =~ /^\{.*\}$/ {
+        json {
+          source => "message"
+          target => "log"
+        }
+        
+        # Extract fields from parsed JSON
+        if [log][timestamp] {
+          date {
+            match => ["[log][timestamp]", "ISO8601"]
+            target => "@timestamp"
+          }
+        }
+        
+        # Add log level as tag
+        if [log][level] {
+          mutate {
+            add_tag => ["%{[log][level]}"]
+          }
+        }
+        
+        # Redact PII - email addresses
+        if [log][message] {
+          mutate {
+            gsub => [
+              "[log][message]", "\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b", "[EMAIL_REDACTED]"
+            ]
+          }
+        }
+        
+        # Redact PII - phone numbers
+        if [log][message] {
+          mutate {
+            gsub => [
+              "[log][message]", "\b\d{3}[-.]?\d{3}[-.]?\d{4}\b", "[PHONE_REDACTED]"
+            ]
+          }
+        }
+        
+        # Redact PII - credit card numbers
+        if [log][message] {
+          mutate {
+            gsub => [
+              "[log][message]", "\b\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b", "[CC_REDACTED]"
+            ]
+          }
+        }
+        
+        # Add correlation ID for tracing
+        if [log][request_id] {
+          mutate {
+            add_field => { "trace_id" => "%{[log][request_id]}" }
+          }
+        }
+        
+        # Categorize log types
+        if [log][path] {
+          mutate {
+            add_field => { "log_category" => "api_request" }
+          }
+        } else if [log][error] {
+          mutate {
+            add_field => { "log_category" => "error" }
+          }
+        } else if [log][logger] =~ /detection/ {
+          mutate {
+            add_field => { "log_category" => "detection_engine" }
+          }
+        } else if [log][logger] =~ /external/ {
+          mutate {
+            add_field => { "log_category" => "external_api" }
+          }
+        }
+        
+        # Extract performance metrics
+        if [log][duration_ms] {
+          mutate {
+            convert => { "[log][duration_ms]" => "float" }
+            add_field => { "performance_metric" => "true" }
+          }
+        }
+      }
+      
+      # Add Kubernetes metadata
+      if [kubernetes] {
+        mutate {
+          add_field => {
+            "k8s_namespace" => "%{[kubernetes][namespace]}"
+            "k8s_pod" => "%{[kubernetes][pod][name]}"
+            "k8s_container" => "%{[kubernetes][container][name]}"
+          }
+        }
+      }
+    }
+    
+    output {
+      elasticsearch {
+        hosts => ["elasticsearch:9200"]
+        index => "phishing-detection-logs-%{+YYYY.MM.dd}"
+        
+        # Use different indices for different log types
+        if [log_category] == "error" {
+          index => "phishing-detection-errors-%{+YYYY.MM.dd}"
+        } else if [log_category] == "api_request" {
+          index => "phishing-detection-api-%{+YYYY.MM.dd}"
+        } else if [log_category] == "detection_engine" {
+          index => "phishing-detection-detection-%{+YYYY.MM.dd}"
+        } else if [log_category] == "external_api" {
+          index => "phishing-detection-external-%{+YYYY.MM.dd}"
+        }
+      }
+      
+      # Debug output (optional, comment out in production)
+      # stdout { codec => rubydebug }
+    }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: logstash
+  namespace: phishing-detection
+  labels:
+    app: logstash
+spec:
+  type: ClusterIP
+  ports:
+    - port: 5044
+      targetPort: 5044
+      name: beats
+    - port: 9600
+      targetPort: 9600
+      name: http
+  selector:
+    app: logstash
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: logstash
+  namespace: phishing-detection
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: logstash
+  template:
+    metadata:
+      labels:
+        app: logstash
+    spec:
+      containers:
+        - name: logstash
+          image: docker.elastic.co/logstash/logstash:8.11.0
+          ports:
+            - containerPort: 5044
+              name: beats
+            - containerPort: 9600
+              name: http
+          env:
+            - name: LS_JAVA_OPTS
+              value: "-Xms512m -Xmx512m"
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+          volumeMounts:
+            - name: config
+              mountPath: /usr/share/logstash/config/logstash.yml
+              subPath: logstash.yml
+            - name: pipeline
+              mountPath: /usr/share/logstash/pipeline/logstash.conf
+              subPath: logstash.conf
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 9600
+            initialDelaySeconds: 60
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 9600
+            initialDelaySeconds: 30
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap:
+            name: logstash-config
+            items:
+              - key: logstash.yml
+                path: logstash.yml
+        - name: pipeline
+          configMap:
+            name: logstash-config
+            items:
+              - key: logstash.conf
+                path: logstash.conf

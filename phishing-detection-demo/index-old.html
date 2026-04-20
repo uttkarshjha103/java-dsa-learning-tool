@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishing Detection System - Demo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            color: white;
+            margin-bottom: 40px;
+        }
+
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+
+        .main-card {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            margin-bottom: 30px;
+        }
+
+        .input-section {
+            margin-bottom: 30px;
+        }
+
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #333;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .result {
+            margin-top: 30px;
+            padding: 20px;
+            border-radius: 10px;
+            display: none;
+        }
+
+        .result.safe {
+            background: #d4edda;
+            border: 2px solid #28a745;
+            color: #155724;
+        }
+
+        .result.warning {
+            background: #fff3cd;
+            border: 2px solid #ffc107;
+            color: #856404;
+        }
+
+        .result.danger {
+            background: #f8d7da;
+            border: 2px solid #dc3545;
+            color: #721c24;
+        }
+
+        .result-title {
+            font-size: 1.5em;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .result-details {
+            margin-top: 15px;
+        }
+
+        .detail-item {
+            margin: 10px 0;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 5px;
+        }
+
+        .features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-top: 30px;
+        }
+
+        .feature-card {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+
+        .feature-icon {
+            font-size: 3em;
+            margin-bottom: 15px;
+        }
+
+        .feature-title {
+            font-size: 1.2em;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #333;
+        }
+
+        .feature-desc {
+            color: #666;
+            line-height: 1.6;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🛡️ Phishing Detection System</h1>
+            <p class="subtitle">Real-Time AI/ML-Based Threat Detection</p>
+        </header>
+
+        <div class="main-card">
+            <div class="input-section">
+                <label for="urlInput">Enter URL to Analyze:</label>
+                <input type="text" id="urlInput" placeholder="https://example.com" value="https://secure-paypal-verify.com/login">
+            </div>
+
+            <button class="btn" onclick="analyzeURL()">🔍 Analyze URL</button>
+
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <p>Analyzing URL...</p>
+            </div>
+
+            <div class="result" id="result"></div>
+        </div>
+
+        <div class="features">
+            <div class="feature-card">
+                <div class="feature-icon">🤖</div>
+                <div class="feature-title">AI-Powered Detection</div>
+                <div class="feature-desc">Uses Google Gemini API and advanced NLP for intelligent threat detection</div>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">⚡</div>
+                <div class="feature-title">Real-Time Analysis</div>
+                <div class="feature-desc">Sub-100ms response time for instant protection</div>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">🔍</div>
+                <div class="feature-title">Multi-Layer Scanning</div>
+                <div class="feature-desc">URL analysis, visual detection, and threat intelligence integration</div>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">📊</div>
+                <div class="feature-title">Campaign Detection</div>
+                <div class="feature-desc">Graph-based analysis to identify coordinated phishing campaigns</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // API Configuration
+        const API_BASE_URL = 'http://localhost:8000';
+
+        async function analyzeURL() {
+            const urlInput = document.getElementById('urlInput');
+            const loading = document.getElementById('loading');
+            const result = document.getElementById('result');
+            
+            const url = urlInput.value.trim();
+            
+            if (!url) {
+                alert('Please enter a URL');
+                return;
+            }
+
+            // Show loading
+            loading.style.display = 'block';
+            result.style.display = 'none';
+
+            try {
+                // Call real API
+                const response = await fetch(`${API_BASE_URL}/api/v1/analyze/url`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ url: url })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                loading.style.display = 'none';
+                
+                // Convert API response to display format
+                const analysis = {
+                    verdict: data.is_phishing ? 'PHISHING' : (data.risk_score > 40 ? 'SUSPICIOUS' : 'LEGITIMATE'),
+                    confidence: data.confidence,
+                    riskScore: data.risk_score,
+                    analysisTime: data.analysis_time_ms,
+                    reasons: []
+                };
+
+                // Build reasons from details
+                if (data.details.suspicious_keywords && data.details.suspicious_keywords.length > 0) {
+                    analysis.reasons.push(`Contains suspicious keywords: ${data.details.suspicious_keywords.join(', ')}`);
+                }
+                if (data.details.has_ip_address) {
+                    analysis.reasons.push('URL contains IP address instead of domain name');
+                }
+                if (data.details.suspicious_tld) {
+                    analysis.reasons.push('Uses suspicious top-level domain (TLD)');
+                }
+                if (data.details.has_suspicious_chars) {
+                    analysis.reasons.push('Contains suspicious characters in URL');
+                }
+                if (data.details.domain_analysis.excessive_subdomains) {
+                    analysis.reasons.push('Excessive number of subdomains detected');
+                }
+                if (data.details.url_length > 75) {
+                    analysis.reasons.push(`Unusually long URL (${data.details.url_length} characters)`);
+                }
+                
+                if (analysis.reasons.length === 0) {
+                    analysis.reasons.push('No obvious phishing indicators detected');
+                    analysis.reasons.push('URL appears legitimate');
+                }
+
+                displayResult(url, analysis);
+            } catch (error) {
+                loading.style.display = 'none';
+                result.className = 'result danger';
+                result.innerHTML = `
+                    <div class="result-title">❌ ERROR</div>
+                    <p>Failed to analyze URL. Make sure the API is running at ${API_BASE_URL}</p>
+                    <p><strong>Error:</strong> ${error.message}</p>
+                `;
+                result.style.display = 'block';
+            }
+        }
+
+        function displayResult(url, analysis) {
+            const result = document.getElementById('result');
+            
+            let className, icon, title;
+            if (analysis.verdict === 'PHISHING') {
+                className = 'danger';
+                icon = '🚨';
+                title = 'PHISHING DETECTED';
+            } else if (analysis.verdict === 'SUSPICIOUS') {
+                className = 'warning';
+                icon = '⚠️';
+                title = 'SUSPICIOUS URL';
+            } else {
+                className = 'safe';
+                icon = '✅';
+                title = 'SAFE URL';
+            }
+
+            const analysisTimeInfo = analysis.analysisTime ? 
+                `<p><strong>Analysis Time:</strong> ${analysis.analysisTime.toFixed(2)}ms</p>` : '';
+
+            result.className = `result ${className}`;
+            result.innerHTML = `
+                <div class="result-title">${icon} ${title}</div>
+                <p><strong>URL:</strong> ${url}</p>
+                <p><strong>Confidence:</strong> ${(analysis.confidence * 100).toFixed(1)}%</p>
+                <p><strong>Risk Score:</strong> ${analysis.riskScore}/100</p>
+                ${analysisTimeInfo}
+                <div class="result-details">
+                    <strong>Analysis Details:</strong>
+                    ${analysis.reasons.map(reason => `<div class="detail-item">• ${reason}</div>`).join('')}
+                </div>
+            `;
+            result.style.display = 'block';
+        }
+
+        // Allow Enter key to submit
+        document.getElementById('urlInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                analyzeURL();
+            }
+        });
+    </script>
+</body>
+</html>

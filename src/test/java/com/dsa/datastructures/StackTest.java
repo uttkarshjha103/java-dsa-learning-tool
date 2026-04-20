@@ -91,4 +91,28 @@ public class StackTest {
         stack.pop();
         assertEquals(0, stack.size());
     }
+
+    // --- Edge cases ---
+
+    @Test
+    public void testReuseAfterEmpty() {
+        // Push, drain, then push again — stack should work correctly
+        stack.push(5);
+        stack.pop();
+        assertTrue(stack.isEmpty());
+        stack.push(99);
+        assertFalse(stack.isEmpty());
+        assertEquals(99, stack.peek());
+        assertEquals(1, stack.size());
+    }
+
+    @Test
+    public void testPushNullValue() {
+        Stack<String> strStack = new Stack<>();
+        strStack.push(null);
+        assertEquals(1, strStack.size());
+        assertNull(strStack.peek());
+        assertNull(strStack.pop());
+        assertTrue(strStack.isEmpty());
+    }
 }

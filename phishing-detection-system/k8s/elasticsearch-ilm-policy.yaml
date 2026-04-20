@@ -1,0 +1,233 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: elasticsearch-ilm-setup
+  namespace: phishing-detection
+data:
+  setup-ilm.sh: |
+    #!/bin/bash
+    set -e
+    
+    echo "Waiting for Elasticsearch to be ready..."
+    until curl -s "http://elasticsearch:9200/_cluster/health" > /dev/null; do
+      echo "Elasticsearch not ready yet, waiting..."
+      sleep 5
+    done
+    
+    echo "Elasticsearch is ready. Setting up ILM policy..."
+    
+    # Create ILM policy for 90-day retention
+    curl -X PUT "http://elasticsearch:9200/_ilm/policy/phishing-detection-logs-policy" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "policy": {
+          "phases": {
+            "hot": {
+              "min_age": "0ms",
+              "actions": {
+                "rollover": {
+                  "max_size": "50gb",
+                  "max_age": "1d"
+                },
+                "set_priority": {
+                  "priority": 100
+                }
+              }
+            },
+            "warm": {
+              "min_age": "7d",
+              "actions": {
+                "set_priority": {
+                  "priority": 50
+                },
+                "shrink": {
+                  "number_of_shards": 1
+                },
+                "forcemerge": {
+                  "max_num_segments": 1
+                }
+              }
+            },
+            "cold": {
+              "min_age": "30d",
+              "actions": {
+                "set_priority": {
+                  "priority": 0
+                },
+                "freeze": {}
+              }
+            },
+            "delete": {
+              "min_age": "90d",
+              "actions": {
+                "delete": {}
+              }
+            }
+          }
+        }
+      }'
+    
+    echo ""
+    echo "ILM policy created successfully."
+    
+    # Create index templates for different log types
+    echo "Creating index templates..."
+    
+    # API logs template
+    curl -X PUT "http://elasticsearch:9200/_index_template/phishing-detection-api-template" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "index_patterns": ["phishing-detection-api-*"],
+        "template": {
+          "settings": {
+            "number_of_shards": 2,
+            "number_of_replicas": 1,
+            "index.lifecycle.name": "phishing-detection-logs-policy",
+            "index.lifecycle.rollover_alias": "phishing-detection-api"
+          },
+          "mappings": {
+            "properties": {
+              "@timestamp": { "type": "date" },
+              "log": {
+                "properties": {
+                  "level": { "type": "keyword" },
+                  "logger": { "type": "keyword" },
+                  "message": { "type": "text" },
+                  "path": { "type": "keyword" },
+                  "method": { "type": "keyword" },
+                  "status_code": { "type": "integer" },
+                  "duration_ms": { "type": "float" },
+                  "request_id": { "type": "keyword" },
+                  "user_id": { "type": "keyword" }
+                }
+              },
+              "trace_id": { "type": "keyword" },
+              "log_category": { "type": "keyword" },
+              "k8s_namespace": { "type": "keyword" },
+              "k8s_pod": { "type": "keyword" },
+              "k8s_container": { "type": "keyword" }
+            }
+          }
+        }
+      }'
+    
+    # Error logs template
+    curl -X PUT "http://elasticsearch:9200/_index_template/phishing-detection-errors-template" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "index_patterns": ["phishing-detection-errors-*"],
+        "template": {
+          "settings": {
+            "number_of_shards": 1,
+            "number_of_replicas": 1,
+            "index.lifecycle.name": "phishing-detection-logs-policy",
+            "index.lifecycle.rollover_alias": "phishing-detection-errors"
+          },
+          "mappings": {
+            "properties": {
+              "@timestamp": { "type": "date" },
+              "log": {
+                "properties": {
+                  "level": { "type": "keyword" },
+                  "logger": { "type": "keyword" },
+                  "message": { "type": "text" },
+                  "error": { "type": "text" },
+                  "exception": { "type": "text" },
+                  "traceback": { "type": "text" },
+                  "request_id": { "type": "keyword" }
+                }
+              },
+              "trace_id": { "type": "keyword" },
+              "log_category": { "type": "keyword" }
+            }
+          }
+        }
+      }'
+    
+    # Detection engine logs template
+    curl -X PUT "http://elasticsearch:9200/_index_template/phishing-detection-detection-template" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "index_patterns": ["phishing-detection-detection-*"],
+        "template": {
+          "settings": {
+            "number_of_shards": 2,
+            "number_of_replicas": 1,
+            "index.lifecycle.name": "phishing-detection-logs-policy",
+            "index.lifecycle.rollover_alias": "phishing-detection-detection"
+          },
+          "mappings": {
+            "properties": {
+              "@timestamp": { "type": "date" },
+              "log": {
+                "properties": {
+                  "level": { "type": "keyword" },
+                  "logger": { "type": "keyword" },
+                  "message": { "type": "text" },
+                  "request_id": { "type": "keyword" }
+                }
+              },
+              "trace_id": { "type": "keyword" },
+              "log_category": { "type": "keyword" }
+            }
+          }
+        }
+      }'
+    
+    # External API logs template
+    curl -X PUT "http://elasticsearch:9200/_index_template/phishing-detection-external-template" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "index_patterns": ["phishing-detection-external-*"],
+        "template": {
+          "settings": {
+            "number_of_shards": 1,
+            "number_of_replicas": 1,
+            "index.lifecycle.name": "phishing-detection-logs-policy",
+            "index.lifecycle.rollover_alias": "phishing-detection-external"
+          },
+          "mappings": {
+            "properties": {
+              "@timestamp": { "type": "date" },
+              "log": {
+                "properties": {
+                  "level": { "type": "keyword" },
+                  "logger": { "type": "keyword" },
+                  "message": { "type": "text" },
+                  "duration_ms": { "type": "float" },
+                  "request_id": { "type": "keyword" }
+                }
+              },
+              "trace_id": { "type": "keyword" },
+              "log_category": { "type": "keyword" }
+            }
+          }
+        }
+      }'
+    
+    echo ""
+    echo "Index templates created successfully."
+    echo "ELK stack setup complete!"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: elasticsearch-ilm-setup
+  namespace: phishing-detection
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: setup
+          image: curlimages/curl:latest
+          command: ["/bin/sh", "/scripts/setup-ilm.sh"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: scripts
+          configMap:
+            name: elasticsearch-ilm-setup
+            defaultMode: 0755

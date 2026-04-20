@@ -1,0 +1,114 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mongodb-backup
+  namespace: phishing-detection
+spec:
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: mongodb-backup
+            image: mongo:7.0
+            command:
+            - /bin/sh
+            - -c
+            - |
+              TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+              mongodump \
+                --host=mongodb-service \
+                --port=27017 \
+                --username=$MONGODB_USERNAME \
+                --password=$MONGODB_PASSWORD \
+                --authenticationDatabase=admin \
+                --db=phishing_detection \
+                --out=/backup/mongodb_backup_$TIMESTAMP
+              
+              # Keep only last 7 days of backups
+              find /backup -type d -name "mongodb_backup_*" -mtime +7 -exec rm -rf {} \;
+              
+              echo "Backup completed: mongodb_backup_$TIMESTAMP"
+            env:
+            - name: MONGODB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-secrets
+                  key: MONGODB_ROOT_USERNAME
+            - name: MONGODB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-secrets
+                  key: MONGODB_ROOT_PASSWORD
+            volumeMounts:
+            - name: mongodb-backup
+              mountPath: /backup
+          volumes:
+          - name: mongodb-backup
+            persistentVolumeClaim:
+              claimName: mongodb-backup-pvc
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: threat-intel-sync
+  namespace: phishing-detection
+spec:
+  schedule: "0 */6 * * *"  # Every 6 hours
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: threat-intel-sync
+            image: phishing-detection-api:latest
+            command:
+            - python
+            - -c
+            - |
+              import asyncio
+              from app.services.threat_intelligence import ThreatIntelligenceService
+              
+              async def sync():
+                  service = ThreatIntelligenceService()
+                  await service.sync_threat_feeds()
+                  print("Threat intelligence sync completed")
+              
+              asyncio.run(sync())
+            env:
+            - name: MONGODB_URL
+              value: "mongodb://$(MONGODB_USERNAME):$(MONGODB_PASSWORD)@mongodb-service:27017"
+            - name: MONGODB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-secrets
+                  key: MONGODB_ROOT_USERNAME
+            - name: MONGODB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-secrets
+                  key: MONGODB_ROOT_PASSWORD
+            - name: MISP_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: phishing-api-secrets
+                  key: MISP_API_KEY
+            - name: MISP_URL
+              valueFrom:
+                secretKeyRef:
+                  name: phishing-api-secrets
+                  key: MISP_URL
+            - name: OTX_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: phishing-api-secrets
+                  key: OTX_API_KEY
